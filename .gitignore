@@ -1,0 +1,34 @@
+# Dependencies and build output
+/node_modules/
+/.next/
+/out/
+/dist/
+/coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Secrets: only the empty template belongs in Git
+.env*
+!.env.example
+*.pem
+*.key
+*.p12
+/.vercel/
+
+# Local planning, source attachments, and agent state
+/PROJECT_BRIEF.txt
+/tmp/
+/output/
+/.codex/
+/.agents/
+/.aws/
+/attachments/
+
+# Operating system and package manager logs
+.DS_Store
+Thumbs.db
+Desktop.ini
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
