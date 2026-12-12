@@ -9,8 +9,9 @@ while keeping the user in control of every applied change.
 Next.js App Router, React, strict TypeScript, Tailwind CSS, and GitHub Actions.
 CSV upload reads files locally, validates their structure, and previews the first
 20 rows. Local checks detect potential duplicate rows and capitalization
-inconsistencies across the full file. Demo data, other profiling checks, AI
-analysis, edit approval, undo/redo, and exports are not implemented yet.
+inconsistencies across the full file. Capitalization suggestions can be reviewed,
+accepted, rejected, or reopened. Demo data, other profiling checks, AI analysis,
+batch undo/redo history, and exports are not implemented yet.
 This is not the finished challenge submission.
 
 ## Run locally
@@ -30,7 +31,7 @@ npm run build
 npm start
 ```
 
-`check` runs strict TypeScript checks and CSV parser/profiling tests. `npm test`
+`check` runs strict TypeScript checks and CSV parser/profiling/edit tests. `npm test`
 runs those tests without type checking. `start` serves a production build.
 
 ## CSV upload
@@ -53,7 +54,8 @@ replacement leaves the previous file visible. Remove file clears the preview.
 ## Local checks
 
 Checks run automatically after a successful upload, using all data rows rather
-than just the preview. No data is edited or sent to AI.
+than just the preview. Only explicitly accepted capitalization edits change the
+working view. No data is sent to AI.
 
 - Potential duplicates: every column matches either exactly or after lowercase
   comparison. Groups distinguish exact matches from capitalization-only matches.
@@ -66,11 +68,39 @@ than just the preview. No data is edited or sent to AI.
   checks do not perform fuzzy matching or establish that records refer to the
   same person. Case-sensitive identifiers can produce intentional case variants.
 - Results show 10 groups per page, affected data-row numbers, sample duplicate
-  records, and sample capitalization variants. Row numbers exclude the header
+  records, and capitalization review cards. Row numbers exclude the header
   and skipped empty lines and match the preview. A row can appear in both checks;
   the group counts are not a count of unique bad rows or an accuracy score.
-- Missing-value checks, semantic AI suggestions, and accept/reject controls are
-  still pending. Detection flags are for review; they never trigger deletion.
+- Missing-value checks, semantic AI suggestions, and duplicate resolution are
+  still pending. Duplicate flags never trigger deletion.
+
+## Capitalization review
+
+Each group proposes its most frequent existing spelling. Ties use the first
+spelling encountered. This is a deterministic local rule, not a claim that the
+spelling is correct and not an AI result. Case-sensitive identifiers may need
+to retain their original values.
+
+- Choose any existing spelling in the group. Review the original and proposed
+  values and affected row numbers in the paginated before/after table.
+- Accept changes applies that group to the working view across the full file.
+  Reject suggestion leaves its values unchanged. Nothing is applied on upload.
+- Accepted and rejected cards remain visible with their status. Review again
+  returns a group to pending and restores its original values if it was accepted,
+  preserving other groups' approved edits. This is not a batch undo/redo history.
+- Duplicate checks update from the working data; review cards remain based on
+  the original upload. The working preview highlights changed cells and reports
+  the approved cell count, including changes beyond the first 20 rows.
+- The original data is retained in memory and never mutated. Removal, a new valid
+  upload, or a page refresh clears decisions. A failed replacement preserves the
+  existing working data and decisions. Nothing is saved or exported yet.
+
+Working data uses copy-on-write: the outer row array is copied, each edited row
+is cloned once before its first write, and unchanged rows and headers share the
+original references. `CsvData` exposes read-only arrays to guard against downstream
+mutation in TypeScript. These types do not freeze objects at runtime; all consumers
+must respect immutability. Tests cover sharing, frozen originals, and independent
+working views.
 
 ## Planned workflow
 
@@ -107,9 +137,10 @@ Node.js 24. Default build settings are sufficient (`npm run build`). Add AI
 environment variables through the Vercel project settings when the integration is ready.
 The production application is available at
 https://ai-data-cleanup-assistant-zeta.vercel.app/.
-CSV upload and the loaded-filename fix have been pushed. These local detection
-changes are pending review, commit, and deployment. Live AI verification is still
-pending.
+CSV upload, the loaded-filename fix, and local detection have been pushed to main.
+Capitalization review is being developed on `develop` and is pending review,
+commit, and deployment. Merge approved releases into `main` for production.
+Live AI verification is still pending.
 
 Use free tiers only; do not enable a paid fallback. Hosting and model quotas apply,
 and free service availability is not guaranteed. AI failure must leave local review

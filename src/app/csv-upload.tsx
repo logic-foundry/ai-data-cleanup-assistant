@@ -1,9 +1,10 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent } from "react";
+import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import { parseCsv, validateCsvFile, type CsvData } from "@/lib/csv";
 import { profileCsv, type CsvProfile } from "@/lib/profile";
 import CsvIssues from "./csv-issues";
+import { suggestCapitalization, applyCapitalizationDecisions, capitalizationEdits, type CapitalizationDecisions, type CapitalizationDecision } from "@/lib/capitalization";
 
 const PREVIEW_ROWS = 20;
 
@@ -12,6 +13,23 @@ export default function CsvUpload() {
   const uploadId = useRef(0);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [decisions, setDecisions] = useState<CapitalizationDecisions>({});
+  const suggestions = useMemo(() => data ? suggestCapitalization(data.profile.capitalization) : [], [data]);
+  const working = useMemo(() => data ? applyCapitalizationDecisions(data, suggestions, decisions) : null, [data, suggestions, decisions]);
+  const workingProfile = useMemo(() => working ? profileCsv(working) : null, [working]);
+  const changedCells = suggestions.reduce((count, suggestion) => {
+    const decision = decisions[suggestion.id];
+    return count + (decision?.status === "accepted" ? capitalizationEdits(suggestion, decision.target).length : 0);
+  }, 0);
+
+  function decide(id: string, decision: CapitalizationDecision | null) {
+    setDecisions((previous) => {
+      const next = { ...previous };
+      if (decision) next[id] = decision;
+      else delete next[id];
+      return next;
+    });
+  }
 
   async function upload(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -24,6 +42,7 @@ export default function CsvUpload() {
       const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
       const parsed = parseCsv(text);
       setData({ ...parsed, fileName: file.name, profile: profileCsv(parsed), uploadId: ++uploadId.current });
+      setDecisions({});
     } catch (cause) {
       setError(cause instanceof TypeError
         ? "Could not decode this CSV. Save it as UTF-8 and try again."
@@ -66,16 +85,16 @@ export default function CsvUpload() {
         {loading ? "Reading your CSV…" : data ? `Loaded ${data.fileName}: ${data.rows.length.toLocaleString()} data rows, ${data.headers.length} columns.` : "Select a file to preview its contents. Values are kept as text."}
       </p>
       {error && <p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}{data && " Your previously loaded CSV is still shown below."}</p>}
-      {data && (
+      {data && working && workingProfile && (
         <div className="mt-8">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h3 className="min-w-0 break-all font-semibold">{data.fileName}</h3>
-            <button type="button" disabled={loading} onClick={() => { setData(null); setError(""); }} className="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50 disabled:opacity-60">Remove file</button>
+            <button type="button" disabled={loading} onClick={() => { setData(null); setDecisions({}); setError(""); }} className="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50 disabled:opacity-60">Remove file</button>
           </div>
-          <CsvIssues key={data.uploadId} data={data} profile={data.profile} />
+          <CsvIssues key={data.uploadId} data={working} profile={workingProfile} suggestions={suggestions} decisions={decisions} onDecision={decide} />
           <div role="region" aria-label="CSV data preview" tabIndex={0} className="mt-4 max-h-96 overflow-auto rounded-lg border border-slate-200">
             <table className="w-full border-collapse text-left text-sm">
-              <caption className="caption-top px-4 py-3 text-left text-slate-600">Preview: first {Math.min(PREVIEW_ROWS, data.rows.length)} of {data.rows.length.toLocaleString()} data rows. No changes applied.</caption>
+              <caption className="caption-top px-4 py-3 text-left text-slate-600">Working preview: first {Math.min(PREVIEW_ROWS, data.rows.length)} of {data.rows.length.toLocaleString()} data rows. {changedCells} approved cell {changedCells === 1 ? "edit" : "edits"} across the full file. Changed cells are highlighted.</caption>
               <thead className="bg-slate-50">
                 <tr>
                   <th scope="col" className="border-b border-slate-200 px-4 py-3">Row</th>
@@ -83,10 +102,10 @@ export default function CsvUpload() {
                 </tr>
               </thead>
               <tbody>
-                {data.rows.slice(0, PREVIEW_ROWS).map((row, rowIndex) => (
+                {working.rows.slice(0, PREVIEW_ROWS).map((row, rowIndex) => (
                   <tr key={rowIndex} className="border-b border-slate-100 last:border-0">
                     <th scope="row" className="px-4 py-3 font-normal text-slate-500">{rowIndex + 1}</th>
-                    {row.map((value, columnIndex) => <td key={columnIndex} className="max-w-80 px-4 py-3 align-top break-words whitespace-pre-wrap">{value === "" ? <span className="text-slate-400 italic">Empty</span> : value}</td>)}
+                    {row.map((value, columnIndex) => <td key={columnIndex} title={value !== data.rows[rowIndex][columnIndex] ? `Original value: ${data.rows[rowIndex][columnIndex]}` : undefined} className={`max-w-80 px-4 py-3 align-top break-words whitespace-pre-wrap ${value !== data.rows[rowIndex][columnIndex] ? "bg-emerald-50" : ""}`}>{value === "" ? <span className="text-slate-400 italic">Empty</span> : value}{value !== data.rows[rowIndex][columnIndex] && <span className="sr-only"> (approved edit)</span>}</td>)}
                   </tr>
                 ))}
               </tbody>

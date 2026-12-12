@@ -3,11 +3,14 @@
 import { useState, type ReactNode } from "react";
 import type { CsvData } from "@/lib/csv";
 import type { CsvProfile } from "@/lib/profile";
+import type { CapitalizationSuggestion, CapitalizationDecisions, CapitalizationDecision } from "@/lib/capitalization";
+import CapitalizationReview from "./capitalization-review";
 
 const PAGE_SIZE = 10;
 
 function IssueGroups({ title, count, render }: { title: string; count: number; render: (index: number) => ReactNode }) {
-  const [page, setPage] = useState(0);
+  const [requestedPage, setPage] = useState(0);
+  const page = Math.min(requestedPage, Math.max(0, Math.ceil(count / PAGE_SIZE) - 1));
   const start = page * PAGE_SIZE;
   return (
     <section className="mt-6">
@@ -34,7 +37,13 @@ function RowNumbers({ rows }: { rows: number[] }) {
   return <details className="mt-2 text-sm"><summary className="cursor-pointer">Affected data rows ({rows.length.toLocaleString()})</summary><p className="mt-2 break-words text-slate-600">{rows.join(", ")}</p></details>;
 }
 
-export default function CsvIssues({ data, profile }: { data: CsvData; profile: CsvProfile }) {
+export default function CsvIssues({ data, profile, suggestions, decisions, onDecision }: {
+  data: CsvData;
+  profile: CsvProfile;
+  suggestions: CapitalizationSuggestion[];
+  decisions: CapitalizationDecisions;
+  onDecision: (id: string, decision: CapitalizationDecision | null) => void;
+}) {
   return (
     <section aria-labelledby="issues-title" className="mt-6 rounded-xl bg-slate-50 p-4 sm:p-6">
       <h4 id="issues-title" className="text-lg font-semibold">Local checks</h4>
@@ -44,7 +53,8 @@ export default function CsvIssues({ data, profile }: { data: CsvData; profile: C
         Matching names alone do not establish duplicate records. Entirely blank records are excluded from duplicate checks.
         Row numbers match the preview, excluding the header and skipped empty lines.
       </p>
-      <p className="mt-2 text-sm font-medium text-indigo-800">Detection only. No data changed. AI analysis and edit approval are coming later.</p>
+      <p className="mt-2 text-sm font-medium text-indigo-800">Only accepted capitalization edits change the working data. Your original upload is preserved. Duplicate checks reflect the working data; capitalization suggestions remain based on the original upload.</p>
+      <p role="status" className="mt-2 text-sm">{suggestions.filter((item) => !decisions[item.id]).length} pending · {suggestions.filter((item) => decisions[item.id]?.status === "accepted").length} accepted · {suggestions.filter((item) => decisions[item.id]?.status === "rejected").length} rejected</p>
       <p className="mt-2 text-sm text-slate-600">A row can appear in both checks. Case-sensitive values may intentionally use different capitalization; these are flags for review.</p>
       <IssueGroups title="Potential duplicates" count={profile.duplicates.length} render={(index) => {
         const group = profile.duplicates[index];
@@ -64,15 +74,9 @@ export default function CsvIssues({ data, profile }: { data: CsvData; profile: C
           </>
         );
       }} />
-      <IssueGroups title="Capitalization inconsistencies" count={profile.capitalization.length} render={(index) => {
-        const group = profile.capitalization[index];
-        return (
-          <>
-            <p className="font-medium break-all">Column: {data.headers[group.column]}</p>
-            <p className="mt-1 text-sm text-slate-600">{group.variants.length} spellings differ only in capitalization. Showing the first {Math.min(10, group.variants.length)}.</p>
-            <ul className="mt-2 space-y-2">{group.variants.slice(0, 10).map((variant) => <li key={variant.value}><span className="break-all whitespace-pre-wrap font-mono text-sm">“{variant.value}”</span><RowNumbers rows={variant.rows} /></li>)}</ul>
-          </>
-        );
+      <IssueGroups title="Capitalization review" count={suggestions.length} render={(index) => {
+        const suggestion = suggestions[index];
+        return <CapitalizationReview suggestion={suggestion} columnName={data.headers[suggestion.column]} decision={decisions[suggestion.id]} onDecision={(decision) => onDecision(suggestion.id, decision)} />;
       }} />
     </section>
   );
