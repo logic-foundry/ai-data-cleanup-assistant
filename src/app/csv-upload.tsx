@@ -1,12 +1,15 @@
 "use client";
 
-import { useState, type ChangeEvent } from "react";
+import { useRef, useState, type ChangeEvent } from "react";
 import { parseCsv, validateCsvFile, type CsvData } from "@/lib/csv";
+import { profileCsv, type CsvProfile } from "@/lib/profile";
+import CsvIssues from "./csv-issues";
 
 const PREVIEW_ROWS = 20;
 
 export default function CsvUpload() {
-  const [data, setData] = useState<(CsvData & { fileName: string }) | null>(null);
+  const [data, setData] = useState<(CsvData & { fileName: string; profile: CsvProfile; uploadId: number }) | null>(null);
+  const uploadId = useRef(0);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -19,7 +22,8 @@ export default function CsvUpload() {
     try {
       validateCsvFile(file);
       const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
-      setData({ ...parseCsv(text), fileName: file.name });
+      const parsed = parseCsv(text);
+      setData({ ...parsed, fileName: file.name, profile: profileCsv(parsed), uploadId: ++uploadId.current });
     } catch (cause) {
       setError(cause instanceof TypeError
         ? "Could not decode this CSV. Save it as UTF-8 and try again."
@@ -68,6 +72,7 @@ export default function CsvUpload() {
             <h3 className="min-w-0 break-all font-semibold">{data.fileName}</h3>
             <button type="button" disabled={loading} onClick={() => { setData(null); setError(""); }} className="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50 disabled:opacity-60">Remove file</button>
           </div>
+          <CsvIssues key={data.uploadId} data={data} profile={data.profile} />
           <div role="region" aria-label="CSV data preview" tabIndex={0} className="mt-4 max-h-96 overflow-auto rounded-lg border border-slate-200">
             <table className="w-full border-collapse text-left text-sm">
               <caption className="caption-top px-4 py-3 text-left text-slate-600">Preview: first {Math.min(PREVIEW_ROWS, data.rows.length)} of {data.rows.length.toLocaleString()} data rows. No changes applied.</caption>

@@ -7,9 +7,10 @@ while keeping the user in control of every applied change.
 ## Current status
 
 Next.js App Router, React, strict TypeScript, Tailwind CSS, and GitHub Actions.
-CSV upload now reads files locally, validates their structure, and previews the
-first 20 rows. Demo data, profiling, AI analysis, review actions, and exports
-are not implemented yet.
+CSV upload reads files locally, validates their structure, and previews the first
+20 rows. Local checks detect potential duplicate rows and capitalization
+inconsistencies across the full file. Demo data, other profiling checks, AI
+analysis, edit approval, undo/redo, and exports are not implemented yet.
 This is not the finished challenge submission.
 
 ## Run locally
@@ -29,8 +30,8 @@ npm run build
 npm start
 ```
 
-`check` runs strict TypeScript checks and CSV parser tests. `npm test` runs only
-the parser tests. `start` serves a production build.
+`check` runs strict TypeScript checks and CSV parser/profiling tests. `npm test`
+runs those tests without type checking. `start` serves a production build.
 
 ## CSV upload
 
@@ -48,6 +49,28 @@ replacement leaves the previous file visible. Remove file clears the preview.
 - Values remain text, preserving leading zeros and whitespace. Preview cells are
   rendered as text, including formula-like values and HTML-like strings.
 - Other encodings and delimiters are outside this first upload step.
+
+## Local checks
+
+Checks run automatically after a successful upload, using all data rows rather
+than just the preview. No data is edited or sent to AI.
+
+- Potential duplicates: every column matches either exactly or after lowercase
+  comparison. Groups distinguish exact matches from capitalization-only matches.
+  Repeated entirely blank records are excluded. All columns, including IDs,
+  participate; matching names with different IDs do not establish duplicates.
+- Capitalization inconsistencies: multiple spellings within the same column
+  have the same lowercase value (for example, `Tom Hardy` and `tom hardy`).
+  Identical repeated values alone are not capitalization issues.
+- Comparisons preserve spaces, punctuation, accents, and leading zeros. These
+  checks do not perform fuzzy matching or establish that records refer to the
+  same person. Case-sensitive identifiers can produce intentional case variants.
+- Results show 10 groups per page, affected data-row numbers, sample duplicate
+  records, and sample capitalization variants. Row numbers exclude the header
+  and skipped empty lines and match the preview. A row can appear in both checks;
+  the group counts are not a count of unique bad rows or an accuracy score.
+- Missing-value checks, semantic AI suggestions, and accept/reject controls are
+  still pending. Detection flags are for review; they never trigger deletion.
 
 ## Planned workflow
 
@@ -82,10 +105,11 @@ commit credentials. The current foundation does not call any AI service.
 Import this repository into Vercel as a Next.js project using the Hobby plan and
 Node.js 24. Default build settings are sufficient (`npm run build`). Add AI
 environment variables through the Vercel project settings when the integration is ready.
-The initial foundation is deployed at
-https://ai-data-cleanup-assistant-go0lib1fx.vercel.app/.
-The local CSV upload changes are pending review and deployment. Live AI
-verification is still pending.
+The production application is available at
+https://ai-data-cleanup-assistant-zeta.vercel.app/.
+CSV upload and the loaded-filename fix have been pushed. These local detection
+changes are pending review, commit, and deployment. Live AI verification is still
+pending.
 
 Use free tiers only; do not enable a paid fallback. Hosting and model quotas apply,
 and free service availability is not guaranteed. AI failure must leave local review
