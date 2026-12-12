@@ -36,16 +36,28 @@ export default function CsvUpload() {
         Choose a comma-separated UTF-8 CSV with a unique header for each column.
         Up to 2 MB, 5,000 data rows, and 100 columns. Your file stays in this browser.
       </p>
-      <label htmlFor="csv-file" className="mt-6 block text-sm font-medium">CSV file</label>
-      <input
-        id="csv-file"
-        type="file"
-        accept=".csv,text/csv"
-        disabled={loading}
-        aria-describedby="upload-help upload-status"
-        onChange={upload}
-        className="mt-2 block w-full min-w-0 rounded-lg border border-slate-300 p-2 text-sm text-slate-700 file:mr-4 file:rounded-md file:border-0 file:bg-indigo-50 file:px-4 file:py-2 file:font-semibold file:text-indigo-800 hover:file:bg-indigo-100 disabled:opacity-60"
-      />
+      <p className="mt-6 text-sm font-medium">CSV file</p>
+      <div className="mt-2 flex flex-wrap items-center gap-3 rounded-lg border border-slate-300 p-2 text-sm">
+        <input
+          id="csv-file"
+          type="file"
+          accept=".csv,text/csv"
+          disabled={loading}
+          aria-label="CSV file"
+          aria-describedby="upload-help upload-status selected-file"
+          onChange={upload}
+          className="peer sr-only"
+        />
+        <label
+          htmlFor="csv-file"
+          className="cursor-pointer rounded-md bg-indigo-50 px-4 py-2 font-semibold text-indigo-800 hover:bg-indigo-100 peer-focus-visible:outline-3 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-indigo-600 peer-disabled:cursor-wait peer-disabled:opacity-60"
+        >
+          {loading ? "Reading CSV…" : data ? "Change CSV" : "Choose CSV"}
+        </label>
+        <span id="selected-file" className="min-w-0 break-all text-slate-700">
+          {data ? `File loaded: ${data.fileName}` : "No CSV loaded"}
+        </span>
+      </div>
       <p id="upload-status" role="status" className="mt-3 text-sm text-slate-600">
         {loading ? "Reading your CSV…" : data ? `Loaded ${data.fileName}: ${data.rows.length.toLocaleString()} data rows, ${data.headers.length} columns.` : "Select a file to preview its contents. Values are kept as text."}
       </p>
