@@ -1,0 +1,82 @@
+"use client";
+
+import { useState, type ChangeEvent } from "react";
+import { parseCsv, validateCsvFile, type CsvData } from "@/lib/csv";
+
+const PREVIEW_ROWS = 20;
+
+export default function CsvUpload() {
+  const [data, setData] = useState<(CsvData & { fileName: string }) | null>(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  async function upload(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setError("");
+    setLoading(true);
+    try {
+      validateCsvFile(file);
+      const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+      setData({ ...parseCsv(text), fileName: file.name });
+    } catch (cause) {
+      setError(cause instanceof TypeError
+        ? "Could not decode this CSV. Save it as UTF-8 and try again."
+        : cause instanceof Error ? cause.message : "Could not read this file. Try again.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby="upload-title" className="mt-10 rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
+      <h2 id="upload-title" className="text-xl font-semibold">Upload a CSV</h2>
+      <p id="upload-help" className="mt-2 text-sm leading-relaxed text-slate-600">
+        Choose a comma-separated UTF-8 CSV with a unique header for each column.
+        Up to 2 MB, 5,000 data rows, and 100 columns. Your file stays in this browser.
+      </p>
+      <label htmlFor="csv-file" className="mt-6 block text-sm font-medium">CSV file</label>
+      <input
+        id="csv-file"
+        type="file"
+        accept=".csv,text/csv"
+        disabled={loading}
+        aria-describedby="upload-help upload-status"
+        onChange={upload}
+        className="mt-2 block w-full min-w-0 rounded-lg border border-slate-300 p-2 text-sm text-slate-700 file:mr-4 file:rounded-md file:border-0 file:bg-indigo-50 file:px-4 file:py-2 file:font-semibold file:text-indigo-800 hover:file:bg-indigo-100 disabled:opacity-60"
+      />
+      <p id="upload-status" role="status" className="mt-3 text-sm text-slate-600">
+        {loading ? "Reading your CSV…" : data ? `Loaded ${data.fileName}: ${data.rows.length.toLocaleString()} data rows, ${data.headers.length} columns.` : "Select a file to preview its contents. Values are kept as text."}
+      </p>
+      {error && <p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}{data && " Your previously loaded CSV is still shown below."}</p>}
+      {data && (
+        <div className="mt-8">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h3 className="min-w-0 break-all font-semibold">{data.fileName}</h3>
+            <button type="button" disabled={loading} onClick={() => { setData(null); setError(""); }} className="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50 disabled:opacity-60">Remove file</button>
+          </div>
+          <div role="region" aria-label="CSV data preview" tabIndex={0} className="mt-4 max-h-96 overflow-auto rounded-lg border border-slate-200">
+            <table className="w-full border-collapse text-left text-sm">
+              <caption className="caption-top px-4 py-3 text-left text-slate-600">Preview: first {Math.min(PREVIEW_ROWS, data.rows.length)} of {data.rows.length.toLocaleString()} data rows. No changes applied.</caption>
+              <thead className="bg-slate-50">
+                <tr>
+                  <th scope="col" className="border-b border-slate-200 px-4 py-3">Row</th>
+                  {data.headers.map((header, index) => <th key={index} scope="col" className="min-w-36 border-b border-slate-200 px-4 py-3 whitespace-pre-wrap">{header}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {data.rows.slice(0, PREVIEW_ROWS).map((row, rowIndex) => (
+                  <tr key={rowIndex} className="border-b border-slate-100 last:border-0">
+                    <th scope="row" className="px-4 py-3 font-normal text-slate-500">{rowIndex + 1}</th>
+                    {row.map((value, columnIndex) => <td key={columnIndex} className="max-w-80 px-4 py-3 align-top break-words whitespace-pre-wrap">{value === "" ? <span className="text-slate-400 italic">Empty</span> : value}</td>)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

@@ -6,9 +6,10 @@ while keeping the user in control of every applied change.
 
 ## Current status
 
-Initial foundation: Next.js App Router, React, strict TypeScript, Tailwind CSS,
-a responsive workspace preview, and a GitHub Actions build check.
-CSV processing, AI analysis, review actions, and exports are not implemented yet.
+Next.js App Router, React, strict TypeScript, Tailwind CSS, and GitHub Actions.
+CSV upload now reads files locally, validates their structure, and previews the
+first 20 rows. Demo data, profiling, AI analysis, review actions, and exports
+are not implemented yet.
 This is not the finished challenge submission.
 
 ## Run locally
@@ -28,8 +29,25 @@ npm run build
 npm start
 ```
 
-`check` currently runs strict TypeScript checks. Core behavior tests will be added
-with the CSV and transformation implementation. `start` serves a production build.
+`check` runs strict TypeScript checks and CSV parser tests. `npm test` runs only
+the parser tests. `start` serves a production build.
+
+## CSV upload
+
+Choose a `.csv` file using the file picker. The browser reads the file locally;
+no file content is uploaded to a server or sent to an AI service. Refreshing the
+page clears the loaded data. A new valid file replaces the current file; a failed
+replacement leaves the previous file visible. Remove file clears the preview.
+
+- UTF-8 (with or without BOM), comma separator, and a required header row.
+- Maximum 2 MB, 5,000 data rows, and 100 columns.
+- Headers must be non-empty and unique. All data rows must match the header width;
+  use empty fields for missing values. Completely empty lines are skipped.
+- Quoted commas, escaped quotes, and embedded newlines are supported by
+  [Papa Parse](https://www.papaparse.com/docs).
+- Values remain text, preserving leading zeros and whitespace. Preview cells are
+  rendered as text, including formula-like values and HTML-like strings.
+- Other encodings and delimiters are outside this first upload step.
 
 ## Planned workflow
 
@@ -64,7 +82,10 @@ commit credentials. The current foundation does not call any AI service.
 Import this repository into Vercel as a Next.js project using the Hobby plan and
 Node.js 24. Default build settings are sufficient (`npm run build`). Add AI
 environment variables through the Vercel project settings when the integration is ready.
-Deployment and live AI verification are still pending.
+The initial foundation is deployed at
+https://ai-data-cleanup-assistant-go0lib1fx.vercel.app/.
+The local CSV upload changes are pending review and deployment. Live AI
+verification is still pending.
 
 Use free tiers only; do not enable a paid fallback. Hosting and model quotas apply,
 and free service availability is not guaranteed. AI failure must leave local review

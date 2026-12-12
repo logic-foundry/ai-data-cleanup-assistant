@@ -1,3 +1,5 @@
+import CsvUpload from "./csv-upload";
+
 const workflow = [
   {
     title: "Inspect your data",
@@ -32,7 +34,7 @@ export default function Home() {
 
       <main id="main-content" className="mx-auto max-w-6xl px-6 py-16 sm:py-24">
         <span className="rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-sm font-medium text-indigo-800">
-          Workspace preview
+          Step 1 · CSV upload
         </span>
         <h1 className="mt-7 max-w-3xl text-4xl leading-tight font-semibold tracking-tight sm:text-6xl">
           Cleaner data.
@@ -43,6 +45,8 @@ export default function Home() {
           A focused workspace for finding CSV issues and reviewing AI-assisted
           suggestions before anything changes.
         </p>
+
+        <CsvUpload />
 
         <section aria-labelledby="workflow-title" className="mt-14">
           <h2 id="workflow-title" className="text-lg font-semibold">
