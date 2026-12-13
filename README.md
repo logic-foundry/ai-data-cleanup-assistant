@@ -58,14 +58,19 @@ Checks run automatically after a successful upload, using all data rows rather
 than just the preview. Only explicitly accepted capitalization edits change the
 working view. No data is sent to AI.
 
-- Potential duplicates: every column matches either exactly or after lowercase
+- Potential duplicates: every column matches either exactly or after trimming
+  surrounding whitespace and lowercase
   comparison. Groups distinguish exact matches from capitalization-only matches.
   Repeated entirely blank records are excluded. All columns, including IDs,
   participate; matching names with different IDs do not establish duplicates.
 - Capitalization inconsistencies: multiple spellings within the same column
-  have the same lowercase value (for example, `Tom Hardy` and `tom hardy`).
+  have the same trimmed lowercase value (for example, `Tom Hardy ` and `tom hardy`).
   Identical repeated values alone are not capitalization issues.
-- Comparisons preserve spaces, punctuation, accents, and leading zeros. These
+- Surrounding whitespace is ignored automatically for matching in every column,
+  without modifying source data. Whitespace-only spelling differences do not
+  produce capitalization suggestions. There are no email-specific or whitespace
+  issue categories. Internal spaces, punctuation, accents, and leading zeros
+  remain significant. These
   checks do not perform fuzzy matching or establish that records refer to the
   same person. Case-sensitive identifiers can produce intentional case variants.
 - Results show 10 groups per page, affected data-row numbers, sample duplicate

@@ -116,3 +116,15 @@ test("multiple approved edits to one row preserve all edits without affecting ot
   assert.equal(firstView.rows[1][2], "uk");
   assert.deepEqual(original.rows[1], ["002", "tom hardy", "uk"]);
 });
+
+test("whitespace-normalized matches keep exact originals for approved edits and reversal", () => {
+  const data = { headers: ["value"], rows: [["JOHN.SMITH@EXAMPLE.COM "], ["john.smith@example.com"]] };
+  const groups = suggestCapitalization(profileCsv(data).capitalization);
+  assert.deepEqual(capitalizationEdits(groups[0], "john.smith@example.com"), [
+    { row: 1, column: 0, before: "JOHN.SMITH@EXAMPLE.COM ", after: "john.smith@example.com" },
+  ]);
+  const accepted = applyCapitalizationDecisions(data, groups, { [groups[0].id]: { status: "accepted", target: "john.smith@example.com" } });
+  assert.equal(accepted.rows[0][0], "john.smith@example.com");
+  assert.equal(data.rows[0][0], "JOHN.SMITH@EXAMPLE.COM ");
+  assert.deepEqual(applyCapitalizationDecisions(data, groups, {}), data);
+});

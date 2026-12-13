@@ -48,8 +48,8 @@ export default function CsvIssues({ data, profile, suggestions, decisions, onDec
     <section aria-labelledby="issues-title" className="mt-6 rounded-xl bg-slate-50 p-4 sm:p-6">
       <h4 id="issues-title" className="text-lg font-semibold">Local checks</h4>
       <p className="mt-2 text-sm leading-relaxed text-slate-600">
-        Checked all {data.rows.length.toLocaleString()} data rows. Potential duplicates match every column exactly or ignoring capitalization.
-        Capitalization variants are compared within each column. Spaces, accents, punctuation, and IDs are preserved when comparing.
+        Checked all {data.rows.length.toLocaleString()} data rows. Potential duplicates match every column exactly or ignoring capitalization and surrounding whitespace.
+        Capitalization variants are compared within each column, ignoring surrounding whitespace. Internal spaces, accents, punctuation, and IDs remain significant.
         Matching names alone do not establish duplicate records. Entirely blank records are excluded from duplicate checks.
         Row numbers match the preview, excluding the header and skipped empty lines.
       </p>
@@ -60,7 +60,7 @@ export default function CsvIssues({ data, profile, suggestions, decisions, onDec
         const group = profile.duplicates[index];
         return (
           <>
-            <p className="font-medium">{group.rows.length} matching records · {group.match === "exact" ? "Exact match" : "Match ignoring capitalization"}</p>
+            <p className="font-medium">{group.rows.length} matching records · {group.match === "exact" ? "Exact match" : "Match ignoring capitalization and surrounding whitespace"}</p>
             <RowNumbers rows={group.rows} />
             <details className="mt-3 text-sm">
               <summary className="cursor-pointer">Compare records (first {Math.min(3, group.rows.length)})</summary>

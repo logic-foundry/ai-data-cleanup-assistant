@@ -2,7 +2,7 @@ import type { CsvData } from "./csv";
 
 export type DuplicateGroup = {
   rows: number[];
-  match: "exact" | "ignoring-capitalization";
+  match: "exact" | "ignoring-capitalization-and-whitespace";
 };
 
 export type CapitalizationGroup = {
@@ -24,7 +24,7 @@ export function profileCsv(data: CsvData): CsvProfile {
     const rowNumber = index + 1;
     // Empty records do not provide evidence of duplicate identity.
     if (row.some((value) => value.trim() !== "")) {
-      const key = JSON.stringify(row.map((value) => value.toLowerCase()));
+      const key = JSON.stringify(row.map((value) => value.trim().toLowerCase()));
       const matches = rowGroups.get(key);
       if (matches) matches.push(rowNumber);
       else rowGroups.set(key, [rowNumber]);
@@ -32,7 +32,7 @@ export function profileCsv(data: CsvData): CsvProfile {
 
     row.forEach((value, column) => {
       if (!value.trim()) return;
-      const key = value.toLowerCase();
+      const key = value.trim().toLowerCase();
       let variants = columns[column].get(key);
       if (!variants) {
         variants = new Map();
@@ -51,13 +51,14 @@ export function profileCsv(data: CsvData): CsvProfile {
     const exact = rows.every((rowNumber) =>
       data.rows[rowNumber - 1].every((value, column) => value === first[column]),
     );
-    duplicates.push({ rows, match: exact ? "exact" : "ignoring-capitalization" });
+    duplicates.push({ rows, match: exact ? "exact" : "ignoring-capitalization-and-whitespace" });
   }
 
   const capitalization: CapitalizationGroup[] = [];
   columns.forEach((groups, column) => {
     for (const variants of groups.values()) {
-      if (variants.size < 2) continue;
+      // Whitespace alone is ignored, not offered as a capitalization edit.
+      if (new Set(Array.from(variants.keys(), (value) => value.trim())).size < 2) continue;
       capitalization.push({
         column,
         variants: Array.from(variants, ([value, rows]) => ({ value, rows })),

@@ -8,7 +8,7 @@ test("groups exact and capitalization-only duplicate rows together, with origina
     rows: [["Tom Hardy", "UK"], ["tom hardy", "uk"], ["Tom Hardy", "UK"], ["Alice", "BR"], ["Alice", "BR"]],
   });
   assert.deepEqual(result.duplicates, [
-    { rows: [1, 2, 3], match: "ignoring-capitalization" },
+    { rows: [1, 2, 3], match: "ignoring-capitalization-and-whitespace" },
     { rows: [4, 5], match: "exact" },
   ]);
   assert.deepEqual(result.capitalization, [
@@ -24,8 +24,8 @@ test("matching names with different IDs flag capitalization but not duplicate re
   assert.equal(result.capitalization[0].column, 1);
 });
 
-test("preserves whitespace, punctuation, accents and leading zeros in comparisons", () => {
-  const result = profileCsv({ headers: ["value"], rows: [["Tom"], [" Tom"], ["Tóm"], ["Tom!"], ["001"], ["1"]] });
+test("preserves internal whitespace, punctuation, accents and leading zeros in comparisons", () => {
+  const result = profileCsv({ headers: ["value"], rows: [["Tom"], ["T om"], ["Tóm"], ["Tom!"], ["001"], ["1"]] });
   assert.deepEqual(result, { duplicates: [], capitalization: [] });
 });
 
@@ -51,10 +51,36 @@ test("analyzes rows beyond the preview and leaves source values unchanged", () =
   data.rows.forEach(Object.freeze);
   Object.freeze(data.rows);
   const result = profileCsv(data);
-  assert.deepEqual(result.duplicates, [{ rows: [1, 26], match: "ignoring-capitalization" }]);
+  assert.deepEqual(result.duplicates, [{ rows: [1, 26], match: "ignoring-capitalization-and-whitespace" }]);
   assert.deepEqual(data, original);
 });
 
 test("empty input has no issues", () => {
   assert.deepEqual(profileCsv({ headers: ["name"], rows: [] }), { duplicates: [], capitalization: [] });
+});
+
+test("automatically ignores surrounding whitespace in duplicate comparisons across all columns", () => {
+  const data = { headers: ["id", "name", "country"], rows: [[" 001", "Tom Hardy ", "UK"], ["001 ", " tom hardy", "\tuk\n"]] };
+  const snapshot = structuredClone(data);
+  data.rows.forEach(Object.freeze);
+  const result = profileCsv(data);
+  assert.deepEqual(result.duplicates, [{ rows: [1, 2], match: "ignoring-capitalization-and-whitespace" }]);
+  assert.deepEqual(result.capitalization.map(group => group.column), [1, 2]);
+  assert.deepEqual(result.capitalization[0].variants, [{ value: "Tom Hardy ", rows: [1] }, { value: " tom hardy", rows: [2] }]);
+  assert.deepEqual(data, snapshot);
+});
+
+test("John and Anna use the same generic capitalization rule regardless of header names", () => {
+  for (const header of ["email", "value", "anything"]) {
+    const result = profileCsv({ headers: ["id", header], rows: [["1", "JOHN.SMITH@EXAMPLE.COM "], ["3", "john.smith@example.com"], ["9", "anna.mueller@example.com"], ["10", "ANNA.MUELLER@example.com"]] });
+    assert.equal(result.duplicates.length, 0);
+    assert.equal(result.capitalization.length, 2);
+    assert.deepEqual(result.capitalization[0].variants.map(variant => variant.rows), [[1], [2]]);
+  }
+});
+
+test("whitespace differences alone can match duplicate rows without creating capitalization suggestions", () => {
+  const result = profileCsv({ headers: ["name"], rows: [["Tom"], [" Tom "], ["\u00a0Tom\t"]] });
+  assert.deepEqual(result.duplicates, [{ rows: [1, 2, 3], match: "ignoring-capitalization-and-whitespace" }]);
+  assert.deepEqual(result.capitalization, []);
 });

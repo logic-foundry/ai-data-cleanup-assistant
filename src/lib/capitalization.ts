@@ -13,7 +13,7 @@ export function suggestCapitalization(groups: CapitalizationGroup[]): Capitaliza
     const recommended = group.variants.reduce((best, variant) =>
       variant.rows.length > best.rows.length ? variant : best,
     );
-    return { ...group, id: JSON.stringify([group.column, recommended.value.toLowerCase()]), recommendedValue: recommended.value };
+    return { ...group, id: JSON.stringify([group.column, recommended.value.trim().toLowerCase()]), recommendedValue: recommended.value };
   });
 }
 
