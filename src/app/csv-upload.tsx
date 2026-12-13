@@ -77,12 +77,18 @@ export default function CsvUpload() {
         >
           {loading ? "Reading CSV…" : data ? "Change CSV" : "Choose CSV"}
         </label>
-        <span id="selected-file" className="min-w-0 break-all text-slate-700">
-          {data ? `File loaded: ${data.fileName}` : "No CSV loaded"}
+        <span id="selected-file" className="inline-flex min-w-0 items-center gap-2 text-slate-700">
+          {data ? <>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="size-5 shrink-0 text-emerald-600">
+              <circle cx="12" cy="12" r="9" />
+              <path d="m8 12 3 3 5-6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            File loaded
+          </> : "No CSV loaded"}
         </span>
       </div>
       <p id="upload-status" role="status" className="mt-3 text-sm text-slate-600">
-        {loading ? "Reading your CSV…" : data ? `Loaded ${data.fileName}: ${data.rows.length.toLocaleString()} data rows, ${data.headers.length} columns.` : "Select a file to preview its contents. Values are kept as text."}
+        {loading ? "Reading your CSV…" : data ? `${data.rows.length.toLocaleString()} data rows, ${data.headers.length} columns.` : "Select a file to preview its contents. Values are kept as text."}
       </p>
       {error && <p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}{data && " Your previously loaded CSV is still shown below."}</p>}
       {data && working && workingProfile && (
@@ -91,7 +97,6 @@ export default function CsvUpload() {
             <h3 className="min-w-0 break-all font-semibold">{data.fileName}</h3>
             <button type="button" disabled={loading} onClick={() => { setData(null); setDecisions({}); setError(""); }} className="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50 disabled:opacity-60">Remove file</button>
           </div>
-          <CsvIssues key={data.uploadId} data={working} profile={workingProfile} suggestions={suggestions} decisions={decisions} onDecision={decide} />
           <div role="region" aria-label="CSV data preview" tabIndex={0} className="mt-4 max-h-96 overflow-auto rounded-lg border border-slate-200">
             <table className="w-full border-collapse text-left text-sm">
               <caption className="caption-top px-4 py-3 text-left text-slate-600">Working preview: first {Math.min(PREVIEW_ROWS, data.rows.length)} of {data.rows.length.toLocaleString()} data rows. {changedCells} approved cell {changedCells === 1 ? "edit" : "edits"} across the full file. Changed cells are highlighted.</caption>
@@ -111,6 +116,7 @@ export default function CsvUpload() {
               </tbody>
             </table>
           </div>
+          <CsvIssues key={data.uploadId} data={working} profile={workingProfile} suggestions={suggestions} decisions={decisions} onDecision={decide} />
         </div>
       )}
     </section>
