@@ -8,7 +8,7 @@ while keeping the user in control of every applied change.
 
 Next.js App Router, React, strict TypeScript, Tailwind CSS, and GitHub Actions.
 CSV upload reads files locally, validates their structure, and previews the first
-20 rows. Local checks detect potential duplicate rows and capitalization
+20 rows. Local checks detect missing values, potential duplicate rows, and capitalization
 inconsistencies across the full file. Capitalization suggestions can be reviewed,
 accepted, rejected, or reopened. The working data can be downloaded as a reviewed
 CSV. Demo data, other profiling checks, AI analysis, batch undo/redo history, and
@@ -73,12 +73,21 @@ working view. No data is sent to AI.
   remain significant. These
   checks do not perform fuzzy matching or establish that records refer to the
   same person. Case-sensitive identifiers can produce intentional case variants.
+- Missing values: empty strings and whitespace-only data cells (including tabs,
+  newlines, and non-breaking spaces) are counted as missing. Results group them
+  by column, show all affected data-row numbers, and report a total cell count.
+  Checks cover the full working data, including entirely blank records retained
+  by the parser; completely empty lines skipped on upload cannot be profiled.
+  Header cells are excluded. Nonempty strings such as `0`, `false`, `N/A`, `null`,
+  and `unknown` are not treated as missing. No replacements or deletions are made.
+  Missing preview cells use an amber highlight and an Empty or Whitespace only
+  label; source values and exact-value CSV export remain unchanged.
 - Results show 10 groups per page, affected data-row numbers, sample duplicate
   records, and capitalization review cards. Row numbers exclude the header
-  and skipped empty lines and match the preview. A row can appear in both checks;
+  and skipped empty lines and match the preview. A row can appear in multiple checks;
   the group counts are not a count of unique bad rows or an accuracy score.
-- Missing-value checks, semantic AI suggestions, and duplicate resolution are
-  still pending. Duplicate flags never trigger deletion.
+- Missing-value correction, semantic AI suggestions, and duplicate resolution
+  are still pending. Detection flags never trigger deletion.
 
 ## Capitalization review
 
@@ -182,9 +191,9 @@ environment variables through the Vercel project settings when the integration i
 The production application is available at
 https://ai-data-cleanup-assistant-zeta.vercel.app/.
 CSV upload, the loaded-filename fix, and local detection have been pushed to main.
-Capitalization review and UI improvements have been pushed to `develop`. CSV
-export is pending review and commit on `develop`. Merge approved releases into
-`main` for production.
+Capitalization review, CSV export, comparison fixes, and performance improvements
+have been pushed to `develop`. Missing-value detection is pending review and
+commit on `develop`. Merge approved releases into `main` for production.
 Live AI verification is still pending.
 
 Use free tiers only; do not enable a paid fallback. Hosting and model quotas apply,

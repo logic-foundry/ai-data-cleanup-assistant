@@ -100,7 +100,7 @@ export default function CsvUpload() {
           </div>
           <div role="region" aria-label="CSV data preview" tabIndex={0} className="mt-4 max-h-96 overflow-auto rounded-lg border border-slate-200">
             <table className="w-full border-collapse text-left text-sm">
-              <caption className="caption-top px-4 py-3 text-left text-slate-600">Working preview: first {Math.min(PREVIEW_ROWS, data.rows.length)} of {data.rows.length.toLocaleString()} data rows. {changedCells} approved cell {changedCells === 1 ? "edit" : "edits"} across the full file. Changed cells are highlighted.</caption>
+              <caption className="caption-top px-4 py-3 text-left text-slate-600">Working preview: first {Math.min(PREVIEW_ROWS, data.rows.length)} of {data.rows.length.toLocaleString()} data rows. {changedCells} approved cell {changedCells === 1 ? "edit" : "edits"} across the full file. Approved edits are highlighted in green; missing cells in amber.</caption>
               <thead className="bg-slate-50">
                 <tr>
                   <th scope="col" className="border-b border-slate-200 px-4 py-3">Row</th>
@@ -111,7 +111,14 @@ export default function CsvUpload() {
                 {working.rows.slice(0, PREVIEW_ROWS).map((row, rowIndex) => (
                   <tr key={rowIndex} className="border-b border-slate-100 last:border-0">
                     <th scope="row" className="px-4 py-3 font-normal text-slate-500">{rowIndex + 1}</th>
-                    {row.map((value, columnIndex) => <td key={columnIndex} title={value !== data.rows[rowIndex][columnIndex] ? `Original value: ${data.rows[rowIndex][columnIndex]}` : undefined} className={`max-w-80 px-4 py-3 align-top break-words whitespace-pre-wrap ${value !== data.rows[rowIndex][columnIndex] ? "bg-emerald-50" : ""}`}>{value === "" ? <span className="text-slate-400 italic">Empty</span> : value}{value !== data.rows[rowIndex][columnIndex] && <span className="sr-only"> (approved edit)</span>}</td>)}
+                    {row.map((value, columnIndex) => {
+                      const isMissing = value.trim() === "";
+                      const isChanged = value !== data.rows[rowIndex][columnIndex];
+                      return <td key={columnIndex} title={isChanged ? `Original value: ${data.rows[rowIndex][columnIndex]}` : undefined} className={`max-w-80 px-4 py-3 align-top break-words whitespace-pre-wrap ${isMissing ? "bg-amber-50" : isChanged ? "bg-emerald-50" : ""}`}>
+                        {isMissing ? <span className="italic text-amber-900">{value === "" ? "Empty" : "Whitespace only"}<span className="sr-only"> (missing value)</span></span> : value}
+                        {isChanged && <span className="sr-only"> (approved edit)</span>}
+                      </td>;
+                    })}
                   </tr>
                 ))}
               </tbody>

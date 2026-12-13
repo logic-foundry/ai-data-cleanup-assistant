@@ -13,12 +13,14 @@ export type CapitalizationGroup = {
 export type CsvProfile = {
   duplicates: DuplicateGroup[];
   capitalization: CapitalizationGroup[];
+  missing: { column: number; rows: number[] }[];
 };
 
 /** Row numbers are one-based data rows, excluding the header and skipped empty lines. */
 export function profileCsv(data: CsvData): CsvProfile {
   const rowGroups = new Map<string, number[]>();
   const columns = data.headers.map(() => new Map<string, Map<string, number[]>>());
+  const missingRows: number[][] = data.headers.map(() => []);
 
   data.rows.forEach((row, index) => {
     const rowNumber = index + 1;
@@ -31,8 +33,12 @@ export function profileCsv(data: CsvData): CsvProfile {
     }
 
     row.forEach((value, column) => {
-      if (!value.trim()) return;
-      const key = value.trim().toLowerCase();
+      const trimmed = value.trim();
+      if (!trimmed) {
+        missingRows[column].push(rowNumber);
+        return;
+      }
+      const key = trimmed.toLowerCase();
       let variants = columns[column].get(key);
       if (!variants) {
         variants = new Map();
@@ -65,5 +71,6 @@ export function profileCsv(data: CsvData): CsvProfile {
       });
     }
   });
-  return { duplicates, capitalization };
+  const missing = missingRows.flatMap((rows, column) => rows.length ? [{ column, rows }] : []);
+  return { duplicates, capitalization, missing };
 }

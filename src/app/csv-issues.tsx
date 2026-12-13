@@ -44,6 +44,7 @@ export default function CsvIssues({ data, profile, suggestions, decisions, onDec
   decisions: CapitalizationDecisions;
   onDecision: (id: string, decision: CapitalizationDecision | null) => void;
 }) {
+  const missingCellCount = profile.missing.reduce((count, group) => count + group.rows.length, 0);
   return (
     <section aria-labelledby="issues-title" className="mt-6 rounded-xl bg-slate-50 p-4 sm:p-6">
       <h4 id="issues-title" className="text-lg font-semibold">Local checks</h4>
@@ -55,7 +56,7 @@ export default function CsvIssues({ data, profile, suggestions, decisions, onDec
       </p>
       <p className="mt-2 text-sm font-medium text-indigo-800">Only accepted capitalization edits change the working data. Your original upload is preserved. Duplicate checks reflect the working data; capitalization suggestions remain based on the original upload.</p>
       <p role="status" className="mt-2 text-sm">{suggestions.filter((item) => !decisions[item.id]).length} pending · {suggestions.filter((item) => decisions[item.id]?.status === "accepted").length} accepted · {suggestions.filter((item) => decisions[item.id]?.status === "rejected").length} rejected</p>
-      <p className="mt-2 text-sm text-slate-600">A row can appear in both checks. Case-sensitive values may intentionally use different capitalization; these are flags for review.</p>
+      <p className="mt-2 text-sm text-slate-600">A row can appear in multiple checks. Case-sensitive values may intentionally use different capitalization; these are flags for review.</p>
       <IssueGroups title="Potential duplicates" count={profile.duplicates.length} render={(index) => {
         const group = profile.duplicates[index];
         return (
@@ -73,6 +74,14 @@ export default function CsvIssues({ data, profile, suggestions, decisions, onDec
             </details>
           </>
         );
+      }} />
+      <p className="mt-6 text-sm text-slate-600">{missingCellCount.toLocaleString()} missing cells across {profile.missing.length} columns in the working data. Empty and whitespace-only cells count as missing. Values such as 0, false, N/A, null, and unknown are kept as text and are not classified as missing. No replacements are suggested or applied.</p>
+      <IssueGroups title="Missing values" count={profile.missing.length} render={(index) => {
+        const group = profile.missing[index];
+        return <>
+          <p className="font-medium break-all">Column: {data.headers[group.column]} · {group.rows.length.toLocaleString()} missing {group.rows.length === 1 ? "cell" : "cells"}</p>
+          <RowNumbers rows={group.rows} />
+        </>;
       }} />
       <IssueGroups title="Capitalization review" count={suggestions.length} render={(index) => {
         const suggestion = suggestions[index];
