@@ -5,7 +5,7 @@ import { parseCsv, validateCsvFile, type CsvData } from "@/lib/csv";
 import { profileCsv, type CsvProfile } from "@/lib/profile";
 import CsvIssues from "./csv-issues";
 import CsvExport from "./csv-export";
-import { suggestCapitalization, applyCapitalizationDecisions, capitalizationEdits, type CapitalizationDecisions, type CapitalizationDecision } from "@/lib/capitalization";
+import { suggestCapitalization, applyCapitalizationDecisions, countCapitalizationEdits, type CapitalizationDecisions, type CapitalizationDecision } from "@/lib/capitalization";
 
 const PREVIEW_ROWS = 20;
 
@@ -20,7 +20,7 @@ export default function CsvUpload() {
   const workingProfile = useMemo(() => working ? profileCsv(working) : null, [working]);
   const changedCells = suggestions.reduce((count, suggestion) => {
     const decision = decisions[suggestion.id];
-    return count + (decision?.status === "accepted" ? capitalizationEdits(suggestion, decision.target).length : 0);
+    return count + (decision?.status === "accepted" ? countCapitalizationEdits(suggestion, decision.target) : 0);
   }, 0);
 
   function decide(id: string, decision: CapitalizationDecision | null) {

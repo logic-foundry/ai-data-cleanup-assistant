@@ -17,13 +17,57 @@ export function suggestCapitalization(groups: CapitalizationGroup[]): Capitaliza
   });
 }
 
-export function capitalizationEdits(suggestion: CapitalizationSuggestion, target: string) {
+function validateTarget(suggestion: CapitalizationSuggestion, target: string) {
   if (!suggestion.variants.some((variant) => variant.value === target)) {
     throw new Error("The target must be an existing spelling in this group.");
   }
-  return suggestion.variants.flatMap((variant) => variant.value === target ? [] :
-    variant.rows.map((row) => ({ row, column: suggestion.column, before: variant.value, after: target })),
-  );
+}
+
+type SpellingVariant = CapitalizationSuggestion["variants"][number];
+export type CapitalizationEdit = { row: number; column: number; before: string; after: string };
+
+function editAt(suggestion: CapitalizationSuggestion, target: string, variant: SpellingVariant, index: number): CapitalizationEdit {
+  return { row: variant.rows[index], column: suggestion.column, before: variant.value, after: target };
+}
+
+export function countCapitalizationEdits(suggestion: CapitalizationSuggestion, target: string): number {
+  validateTarget(suggestion, target);
+  return suggestion.variants.reduce((count, variant) => count + (variant.value === target ? 0 : variant.rows.length), 0);
+}
+
+/** Stream every correction independently of the pages visited in the UI. */
+export function* capitalizationEdits(suggestion: CapitalizationSuggestion, target: string): Generator<CapitalizationEdit> {
+  validateTarget(suggestion, target);
+  for (const variant of suggestion.variants) {
+    if (variant.value === target) continue;
+    for (let index = 0; index < variant.rows.length; index++) {
+      yield editAt(suggestion, target, variant, index);
+    }
+  }
+}
+
+/** Zero-based pages. Invalid parameters throw; pages beyond the end return no edits. */
+export function capitalizationEditsPage(suggestion: CapitalizationSuggestion, target: string, page: number, pageSize: number): { edits: CapitalizationEdit[]; totalEdits: number } {
+  if (!Number.isSafeInteger(page) || page < 0 || !Number.isSafeInteger(pageSize) || pageSize <= 0 || page > Math.floor(Number.MAX_SAFE_INTEGER / pageSize)) {
+    throw new RangeError("Use a non-negative safe integer page and a positive safe integer page size with a safe offset.");
+  }
+  const totalEdits = countCapitalizationEdits(suggestion, target);
+  const edits: CapitalizationEdit[] = [];
+  let offset = page * pageSize;
+  if (offset >= totalEdits) return { edits, totalEdits };
+  for (const variant of suggestion.variants) {
+    if (variant.value === target) continue;
+    if (offset >= variant.rows.length) {
+      offset -= variant.rows.length;
+      continue;
+    }
+    for (let index = offset; index < variant.rows.length && edits.length < pageSize; index++) {
+      edits.push(editAt(suggestion, target, variant, index));
+    }
+    if (edits.length === pageSize) break;
+    offset = 0;
+  }
+  return { edits, totalEdits };
 }
 
 /** Copy changed rows on first write; all consumers must treat shared data as read-only. */

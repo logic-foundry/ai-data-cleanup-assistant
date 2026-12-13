@@ -17,7 +17,7 @@ test("suggests the most frequent existing value, breaking ties by first occurren
 });
 
 test("before/after preview lists exactly the cells changed on acceptance", () => {
-  assert.deepEqual(capitalizationEdits(suggestions[0], "Tom Hardy"), [
+  assert.deepEqual([...capitalizationEdits(suggestions[0], "Tom Hardy")], [
     { row: 2, column: 1, before: "tom hardy", after: "Tom Hardy" },
   ]);
   const result = applyCapitalizationDecisions(original, suggestions, { [suggestions[0].id]: { status: "accepted", target: "Tom Hardy" } });
@@ -38,7 +38,7 @@ test("accepts an alternative spelling and composes independent column decisions"
 });
 
 test("rejects invented values and stale source cells", () => {
-  assert.throws(() => capitalizationEdits(suggestions[0], "TOM HARDY"), /existing spelling/);
+  assert.throws(() => capitalizationEdits(suggestions[0], "TOM HARDY").next(), /existing spelling/);
   assert.throws(() => applyCapitalizationDecisions({ ...original, rows: [["001", "Tom Hardy", "UK"], ["002", "Different", "uk"]] }, suggestions,
     { [suggestions[0].id]: { status: "accepted", target: "Tom Hardy" } }), /no longer matches/);
 });
@@ -120,7 +120,7 @@ test("multiple approved edits to one row preserve all edits without affecting ot
 test("whitespace-normalized matches keep exact originals for approved edits and reversal", () => {
   const data = { headers: ["value"], rows: [["JOHN.SMITH@EXAMPLE.COM "], ["john.smith@example.com"]] };
   const groups = suggestCapitalization(profileCsv(data).capitalization);
-  assert.deepEqual(capitalizationEdits(groups[0], "john.smith@example.com"), [
+  assert.deepEqual([...capitalizationEdits(groups[0], "john.smith@example.com")], [
     { row: 1, column: 0, before: "JOHN.SMITH@EXAMPLE.COM ", after: "john.smith@example.com" },
   ]);
   const accepted = applyCapitalizationDecisions(data, groups, { [groups[0].id]: { status: "accepted", target: "john.smith@example.com" } });

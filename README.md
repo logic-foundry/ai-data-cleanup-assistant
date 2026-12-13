@@ -109,6 +109,21 @@ mutation in TypeScript. These types do not freeze objects at runtime; all consum
 must respect immutability. Tests cover sharing, frozen originals, and independent
 working views.
 
+Capitalization preview and application are separate. `capitalizationEditsPage`
+uses zero-based pages and returns `{ edits, totalEdits }`, counting from variant
+row lengths and skipping whole groups before generating the requested page.
+Preview cost is O(V + P) time and O(P) auxiliary space for V variants and page
+size P. Invalid, non-integer, or unsafe pagination inputs throw `RangeError`;
+pages past the end return an empty page with the full total. Empty results display
+an explicit empty state.
+
+Acceptance consumes the `capitalizationEdits` generator across every affected
+row, regardless of preview navigation. It validates the selected spelling and
+original cell values and preserves copy-on-write behavior. Approved-cell counts
+also use variant lengths without constructing edit objects. Tests cover page
+boundaries, rejected decisions, a million-row virtual preview and 50,000 applied
+corrections. These library tests do not increase the upload limits above.
+
 ## Export reviewed CSV
 
 Download reviewed CSV saves `<original-name>-reviewed.csv` locally, including all
