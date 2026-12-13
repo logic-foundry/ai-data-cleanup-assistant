@@ -10,8 +10,9 @@ Next.js App Router, React, strict TypeScript, Tailwind CSS, and GitHub Actions.
 CSV upload reads files locally, validates their structure, and previews the first
 20 rows. Local checks detect potential duplicate rows and capitalization
 inconsistencies across the full file. Capitalization suggestions can be reviewed,
-accepted, rejected, or reopened. Demo data, other profiling checks, AI analysis,
-batch undo/redo history, and exports are not implemented yet.
+accepted, rejected, or reopened. The working data can be downloaded as a reviewed
+CSV. Demo data, other profiling checks, AI analysis, batch undo/redo history, and
+JSON audit export are not implemented yet.
 This is not the finished challenge submission.
 
 ## Run locally
@@ -31,7 +32,7 @@ npm run build
 npm start
 ```
 
-`check` runs strict TypeScript checks and CSV parser/profiling/edit tests. `npm test`
+`check` runs strict TypeScript checks and CSV parser/profiling/edit/export tests. `npm test`
 runs those tests without type checking. `start` serves a production build.
 
 ## CSV upload
@@ -93,7 +94,8 @@ to retain their original values.
   the approved cell count, including changes beyond the first 20 rows.
 - The original data is retained in memory and never mutated. Removal, a new valid
   upload, or a page refresh clears decisions. A failed replacement preserves the
-  existing working data and decisions. Nothing is saved or exported yet.
+  existing working data and decisions. Data is not persisted; use the download
+  button to save the current working CSV locally.
 
 Working data uses copy-on-write: the outer row array is copied, each edited row
 is cloned once before its first write, and unchanged rows and headers share the
@@ -101,6 +103,28 @@ original references. `CsvData` exposes read-only arrays to guard against downstr
 mutation in TypeScript. These types do not freeze objects at runtime; all consumers
 must respect immutability. Tests cover sharing, frozen originals, and independent
 working views.
+
+## Export reviewed CSV
+
+Download reviewed CSV saves `<original-name>-reviewed.csv` locally, including all
+data rows and columns in their existing order, not just the preview. Only accepted
+edits affect the working values. Pending or rejected suggestions do not change
+values, duplicate records remain, and exporting does not change review decisions.
+Export remains available when suggestions are pending or no edits are accepted.
+
+- Output uses UTF-8 with a BOM, comma separators, CRLF record separators, and
+  quoted fields. Quotes and embedded newlines are escaped by Papa Parse. Text
+  values, including leading zeros and whitespace, are preserved in the CSV;
+  spreadsheet apps can still infer types, so import identifier columns as text.
+- Spreadsheet protection is enabled by default and can be unchecked to preserve
+  reviewed values exactly. It adds an apostrophe to formula-like headers and
+  cells beginning with `=`, `+`, `-`, or `@` (including after whitespace), or a
+  leading tab, carriage return, or newline. This also affects negative numbers.
+  Apostrophes are export-only and do not alter the working preview. Exact-value
+  mode preserves formula-like text, which spreadsheet apps may execute as formulas.
+- Exports represent parsed data, not the original file bytes: quoting, BOM and
+  record separators are standardized; completely empty lines skipped on upload
+  cannot be restored. No server request, AI call, or audit JSON is involved.
 
 ## Planned workflow
 
@@ -138,8 +162,9 @@ environment variables through the Vercel project settings when the integration i
 The production application is available at
 https://ai-data-cleanup-assistant-zeta.vercel.app/.
 CSV upload, the loaded-filename fix, and local detection have been pushed to main.
-Capitalization review is being developed on `develop` and is pending review,
-commit, and deployment. Merge approved releases into `main` for production.
+Capitalization review and UI improvements have been pushed to `develop`. CSV
+export is pending review and commit on `develop`. Merge approved releases into
+`main` for production.
 Live AI verification is still pending.
 
 Use free tiers only; do not enable a paid fallback. Hosting and model quotas apply,

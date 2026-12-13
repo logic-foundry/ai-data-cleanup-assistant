@@ -4,6 +4,7 @@ import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import { parseCsv, validateCsvFile, type CsvData } from "@/lib/csv";
 import { profileCsv, type CsvProfile } from "@/lib/profile";
 import CsvIssues from "./csv-issues";
+import CsvExport from "./csv-export";
 import { suggestCapitalization, applyCapitalizationDecisions, capitalizationEdits, type CapitalizationDecisions, type CapitalizationDecision } from "@/lib/capitalization";
 
 const PREVIEW_ROWS = 20;
@@ -117,6 +118,7 @@ export default function CsvUpload() {
             </table>
           </div>
           <CsvIssues key={data.uploadId} data={working} profile={workingProfile} suggestions={suggestions} decisions={decisions} onDecision={decide} />
+          <CsvExport key={`export-${data.uploadId}`} data={working} fileName={data.fileName} pending={suggestions.filter((suggestion) => !decisions[suggestion.id]).length} disabled={loading} />
         </div>
       )}
     </section>
