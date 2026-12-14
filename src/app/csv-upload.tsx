@@ -5,8 +5,6 @@ import { parseCsv, validateCsvFile, type CsvData } from "@/lib/csv";
 import { profileCsv, type CsvProfile } from "@/lib/profile";
 import CsvIssues from "./csv-issues";
 import CsvExport from "./csv-export";
-import AiSuggestions from "./ai-suggestions";
-import { applyAiRules, type AiRule } from "@/lib/ai-suggestions";
 import { suggestCapitalization, applyCapitalizationDecisions, type CapitalizationDecisions, type CapitalizationDecision } from "@/lib/capitalization";
 
 const PREVIEW_ROWS = 20;
@@ -17,11 +15,8 @@ export default function CsvUpload() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [decisions, setDecisions] = useState<CapitalizationDecisions>({});
-  const [aiRules, setAiRules] = useState<AiRule[]>([]);
-  const [aiRevision, setAiRevision] = useState(0);
   const suggestions = useMemo(() => data ? suggestCapitalization(data.profile.capitalization) : [], [data]);
-  const localWorking = useMemo(() => data ? applyCapitalizationDecisions(data, suggestions, decisions) : null, [data, suggestions, decisions]);
-  const working = useMemo(() => localWorking ? applyAiRules(localWorking, aiRules) : null, [localWorking, aiRules]);
+  const working = useMemo(() => data ? applyCapitalizationDecisions(data, suggestions, decisions) : null, [data, suggestions, decisions]);
   const workingProfile = useMemo(() => working ? profileCsv(working) : null, [working]);
   const changedCells = useMemo(() => {
     if (!working || !data) return 0;
@@ -33,8 +28,6 @@ export default function CsvUpload() {
   }, [working, data]);
 
   function decide(id: string, decision: CapitalizationDecision | null) {
-    setAiRules([]);
-    setAiRevision(previous => previous + 1);
     setDecisions((previous) => {
       const next = { ...previous };
       if (decision) next[id] = decision;
@@ -55,7 +48,6 @@ export default function CsvUpload() {
       const parsed = parseCsv(text);
       setData({ ...parsed, fileName: file.name, profile: profileCsv(parsed), uploadId: ++uploadId.current });
       setDecisions({});
-      setAiRules([]);
     } catch (cause) {
       setError(cause instanceof TypeError
         ? "Could not decode this CSV. Save it as UTF-8 and try again."
@@ -70,7 +62,7 @@ export default function CsvUpload() {
       <h2 id="upload-title" className="text-xl font-semibold">Upload a CSV</h2>
       <p id="upload-help" className="mt-2 text-sm leading-relaxed text-slate-600">
         Choose a comma-separated UTF-8 CSV with a unique header for each column.
-        Up to 2 MB, 5,000 data rows, and 100 columns. Data stays local unless you explicitly request AI analysis for selected columns.
+        Up to 2 MB, 5,000 data rows, and 100 columns. Your data stays in your browser.
       </p>
       <p className="mt-6 text-sm font-medium">CSV file</p>
       <div className="mt-2 flex flex-wrap items-center gap-3 rounded-lg border border-slate-300 p-2 text-sm">
@@ -108,7 +100,7 @@ export default function CsvUpload() {
         <div className="mt-8">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h3 className="min-w-0 break-all font-semibold">{data.fileName}</h3>
-            <button type="button" disabled={loading} onClick={() => { setData(null); setDecisions({}); setAiRules([]); setError(""); }} className="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50 disabled:opacity-60">Remove file</button>
+            <button type="button" disabled={loading} onClick={() => { setData(null); setDecisions({}); setError(""); }} className="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50 disabled:opacity-60">Remove file</button>
           </div>
           <div role="region" aria-label="CSV data preview" tabIndex={0} className="mt-4 max-h-96 overflow-auto rounded-lg border border-slate-200">
             <table className="w-full border-collapse text-left text-sm">
@@ -137,7 +129,6 @@ export default function CsvUpload() {
             </table>
           </div>
           <CsvIssues key={data.uploadId} data={working} profile={workingProfile} suggestions={suggestions} decisions={decisions} onDecision={decide} />
-          {localWorking && <AiSuggestions key={`ai-${data.uploadId}-${aiRevision}`} data={localWorking} onAcceptedChange={setAiRules} disabled={loading} />}
           <CsvExport key={`export-${data.uploadId}`} data={working} fileName={data.fileName} pending={suggestions.filter((suggestion) => !decisions[suggestion.id]).length} disabled={loading} />
         </div>
       )}

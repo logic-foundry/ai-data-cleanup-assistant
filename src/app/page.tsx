@@ -27,7 +27,7 @@ export default function Home() {
             C
           </span>
           <span className="text-base font-semibold tracking-tight">
-            AI Data Cleanup Assistant
+            CSV Cleanup Assistant
           </span>
         </div>
       </header>
@@ -42,7 +42,7 @@ export default function Home() {
           Every change is your call.
         </h1>
         <p className="mt-6 max-w-2xl text-lg leading-relaxed text-slate-600">
-          A focused workspace for finding CSV issues and reviewing AI-assisted
+          A focused workspace for finding CSV issues and reviewing capitalization
           suggestions before anything changes.
         </p>
 

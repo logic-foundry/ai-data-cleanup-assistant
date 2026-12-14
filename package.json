@@ -1,5 +1,5 @@
 {
-  "name": "ai-data-cleanup-assistant",
+  "name": "csv-cleanup-assistant",
   "version": "0.1.0",
   "private": true,
   "description": "A human-reviewed CSV cleanup assistant built for the One Day Build Challenge.",

@@ -42,7 +42,7 @@ export default function CapitalizationReview({
   return (
     <div>
       <p className="font-medium break-all">Column: {columnName}</p>
-      <p className="mt-2 text-sm text-slate-600">Suggested spelling: <span className="font-mono whitespace-pre-wrap">“{suggestion.recommendedValue}”</span>. Uses the most frequent existing spelling; ties use the first occurrence. This is a local rule, not an AI suggestion.</p>
+      <p className="mt-2 text-sm text-slate-600">Suggested spelling: <span className="font-mono whitespace-pre-wrap">“{suggestion.recommendedValue}”</span>. Uses the most frequent existing spelling; ties use the first occurrence. This suggestion uses a local rule.</p>
       <label htmlFor={selectId} className="mt-3 block text-sm font-medium">Use this spelling</label>
       <select id={selectId} value={target} disabled={!!decision} onChange={handleSpellingChange} className="mt-2 max-w-full rounded-md border border-slate-300 bg-white p-2 text-sm disabled:opacity-70">
         {suggestion.variants.map((variant) => <option key={variant.value} value={variant.value}>{variant.value} ({variant.rows.length} {variant.rows.length === 1 ? "row" : "rows"})</option>)}

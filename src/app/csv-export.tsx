@@ -41,7 +41,7 @@ export default function CsvExport({ data, fileName, pending, disabled }: {
   return (
     <section aria-label="Export reviewed CSV" className="mt-6 rounded-xl border border-slate-200 p-4 sm:p-6">
       <h4 className="font-semibold">Export reviewed CSV</h4>
-      <p id={helpId} className="mt-2 text-sm text-slate-600">Downloads all {data.rows.length.toLocaleString()} data rows with accepted local and AI edits. Rejected and pending suggestions leave their values unchanged. {pending > 0 && `${pending} local capitalization suggestions are still pending.`}</p>
+      <p id={helpId} className="mt-2 text-sm text-slate-600">Downloads all {data.rows.length.toLocaleString()} data rows with accepted capitalization edits. Rejected and pending suggestions leave their values unchanged. {pending > 0 && `${pending} capitalization suggestions are still pending.`}</p>
       <div className="mt-3 flex items-start gap-2">
         <input id={protectionId} type="checkbox" checked={protectFormulae} onChange={(event) => setProtectFormulae(event.target.checked)} disabled={disabled} className="mt-1 size-4 accent-indigo-600" />
         <label htmlFor={protectionId} className="text-sm">Protect formula-like values for spreadsheets</label>
