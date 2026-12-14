@@ -54,7 +54,7 @@ export default function CsvIssues({ data, profile, suggestions, decisions, onDec
         Matching names alone do not establish duplicate records. Entirely blank records are excluded from duplicate checks.
         Row numbers match the preview, excluding the header and skipped empty lines.
       </p>
-      <p className="mt-2 text-sm font-medium text-indigo-800">Only accepted capitalization edits change the working data. Your original upload is preserved. Duplicate checks reflect the working data; capitalization suggestions remain based on the original upload.</p>
+      <p className="mt-2 text-sm font-medium text-indigo-800">Only accepted edits change the working data. Your original upload is preserved. Checks reflect the working data; capitalization suggestions remain based on the original upload.</p>
       <p role="status" className="mt-2 text-sm">{suggestions.filter((item) => !decisions[item.id]).length} pending · {suggestions.filter((item) => decisions[item.id]?.status === "accepted").length} accepted · {suggestions.filter((item) => decisions[item.id]?.status === "rejected").length} rejected</p>
       <p className="mt-2 text-sm text-slate-600">A row can appear in multiple checks. Case-sensitive values may intentionally use different capitalization; these are flags for review.</p>
       <IssueGroups title="Potential duplicates" count={profile.duplicates.length} render={(index) => {

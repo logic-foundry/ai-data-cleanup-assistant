@@ -11,7 +11,8 @@ CSV upload reads files locally, validates their structure, and previews the firs
 20 rows. Local checks detect missing values, potential duplicate rows, and capitalization
 inconsistencies across the full file. Capitalization suggestions can be reviewed,
 accepted, rejected, or reopened. The working data can be downloaded as a reviewed
-CSV. Demo data, other profiling checks, AI analysis, batch undo/redo history, and
+CSV. Optional Gemini suggestions propose categorical standardizations for human
+review. Demo data, other profiling checks, batch undo/redo history, and
 JSON audit export are not implemented yet.
 This is not the finished challenge submission.
 
@@ -24,7 +25,8 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:3000. No API key is needed to run the current foundation.
+Open http://localhost:3000. Local checks and export need no API key. For the fixed
+project preview address, run `npm run dev -- --hostname 127.0.0.1 --port 3047`.
 
 ```sh
 npm run check
@@ -38,7 +40,8 @@ runs those tests without type checking. `start` serves a production build.
 ## CSV upload
 
 Choose a `.csv` file using the file picker. The browser reads the file locally;
-no file content is uploaded to a server or sent to an AI service. Refreshing the
+no file content leaves the browser unless you explicitly request AI analysis
+of selected column summaries (see below). Refreshing the
 page clears the loaded data. A new valid file replaces the current file; a failed
 replacement leaves the previous file visible. Remove file clears the preview.
 
@@ -55,8 +58,8 @@ replacement leaves the previous file visible. Remove file clears the preview.
 ## Local checks
 
 Checks run automatically after a successful upload, using all data rows rather
-than just the preview. Only explicitly accepted capitalization edits change the
-working view. No data is sent to AI.
+than just the preview. Only explicitly accepted edits change the
+working view. Local checks send no data to AI.
 
 - Potential duplicates: every column matches either exactly or after trimming
   surrounding whitespace and lowercase
@@ -86,7 +89,7 @@ working view. No data is sent to AI.
   records, and capitalization review cards. Row numbers exclude the header
   and skipped empty lines and match the preview. A row can appear in multiple checks;
   the group counts are not a count of unique bad rows or an accuracy score.
-- Missing-value correction, semantic AI suggestions, and duplicate resolution
+- Missing-value correction and duplicate resolution
   are still pending. Detection flags never trigger deletion.
 
 ## Capitalization review
@@ -133,6 +136,47 @@ also use variant lengths without constructing edit objects. Tests cover page
 boundaries, rejected decisions, a million-row virtual preview and 50,000 applied
 corrections. These library tests do not increase the upload limits above.
 
+## AI suggestions
+
+Select 1–8 categorical columns, inspect **Preview exactly what will be sent**,
+then explicitly request analysis. The server calls Gemini using its private key.
+The summary contains selected column names, row/missing counts, and up to 20
+distinct nonblank values per column with occurrence counts. Names/values are
+limited to 80 characters. Omitted distinct values are counted; complete records
+and the full file are never sent. Columns need at least two eligible values.
+Use synthetic data: free-tier inputs may be used to improve Google products;
+check the [Gemini pricing and data-use table](https://ai.google.dev/gemini-api/docs/pricing).
+
+- Suggestions standardize clear categorical equivalents, such as `USA` and
+  `United States`, using only existing sampled values from the same column.
+  They do not infer identities, delete duplicates, fill blanks, or convert types.
+  Omitted values are outside the analysis; no suggestions is not a clean bill of health.
+- Each rule shows a reason, model confidence (not a probability), full-file cell
+  count, and up to ten before/after examples. Accept applies every exact source
+  match across the full file. Reject leaves values unchanged; Review again reverses
+  that rule. Preview, local checks, and download reflect accepted edits.
+- Local capitalization decisions are applied first. Changing one clears AI results
+  and accepted AI edits so stale rules cannot be applied. Starting another AI
+  successful analysis also clears prior AI results and edits. Failed requests preserve
+  existing AI results, decisions, and accepted edits.
+- Request and response data are validated. Invented values, invalid columns,
+  overlapping sources, chains/cycles, malformed JSON, and incomplete responses
+  are rejected. There are at most 12 rules and a 64,000-byte request limit.
+- Requests time out; quota, configuration, and provider errors leave local review
+  and export available. There are no automatic retries or paid-model fallbacks.
+  A ten-second cooldown and one active request per server instance limit accidental
+  repeats. The Analyze button shows a countdown from the server's `Retry-After`
+  header. Local cooldown and active-request responses are distinguished from
+  Gemini quota failures; no automatic retry is sent. This is not a distributed
+  rate limit or authentication system.
+
+`npm run check` includes summary bounds, rule validation, immutable full-file
+application/reversal/export, and mocked provider/HTTP success and error tests.
+These automated tests use mocked provider responses. A separate live smoke test
+verified a Gemini country-standardization rule, full-file application and export.
+Browser verification covered upload, live analysis, rejection, reopening, acceptance,
+and a downloaded CSV with the accepted values and leading-zero IDs preserved.
+
 ## Export reviewed CSV
 
 Download reviewed CSV saves `<original-name>-reviewed.csv` locally, including all
@@ -165,36 +209,41 @@ Export remains available when suggestions are pending or no edits are accepted.
 
 ## Architecture and scope
 
-- `src/app/`: application shell and UI; the server AI route will live here too.
-- Deterministic profiling and transformations will be separate pure TypeScript modules.
-- The original CSV will remain unchanged; approved rules will produce the working view.
-- AI will propose categorical standardization rules, not rewrite the complete file.
-- Server output must be validated before the client can offer a proposed change.
+- `src/app/`: application UI and the server-only `/api/ai-suggestions` route.
+- `src/lib/`: pure profiling/transformations and a small Gemini REST boundary.
+- The original CSV remains unchanged; approved rules produce the working view.
+- AI proposes categorical standardization rules, not a rewritten complete file.
+- Server and client validate AI rules before offering a proposed change.
 - No database, account system, stored uploads, or separate backend service is planned.
 
 Next.js keeps the React interface and server endpoint in one deployment. This
-deliberately limits infrastructure for a one-day project. Gemini is the proposed
-free-tier provider; the AI integration will sit behind a small provider boundary.
+deliberately limits infrastructure for a one-day project. Gemini calls use the
+stateless `generateContent` endpoint through a small provider boundary.
 
 ## Environment and secrets
 
-When live AI is implemented, copy `.env.example` to `.env.local` and configure
+Copy `.env.example` to `.env.local` and configure
 `GEMINI_API_KEY` and an available free-tier `GEMINI_MODEL` locally.
 `.env.local` is ignored by Git. Never put a key in a `NEXT_PUBLIC_` variable or
-commit credentials. The current foundation does not call any AI service.
+commit credentials. Keep Gemini project billing disabled and choose a model
+currently offered on the free tier. Model availability and quotas vary; consult
+the pricing page rather than assuming a model name guarantees free usage.
+Restart the local server after configuring these variables. Azure Key Vault is
+not required for local development; use Vercel environment settings when deploying.
 
 ## Deployment plan
 
 Import this repository into Vercel as a Next.js project using the Hobby plan and
 Node.js 24. Default build settings are sufficient (`npm run build`). Add AI
-environment variables through the Vercel project settings when the integration is ready.
+environment variables through the Vercel project settings to enable AI.
 The production application is available at
 https://ai-data-cleanup-assistant-zeta.vercel.app/.
 CSV upload, the loaded-filename fix, and local detection have been pushed to main.
 Capitalization review, CSV export, comparison fixes, and performance improvements
-have been pushed to `develop`. Missing-value detection is pending review and
-commit on `develop`. Merge approved releases into `main` for production.
-Live AI verification is still pending.
+and missing-value detection have been pushed to `develop`. AI suggestions are
+pending review and commit on `develop`. Merge approved releases into `main` for production.
+Live AI verification passed locally with synthetic country data. Deployed AI
+verification remains pending.
 
 Use free tiers only; do not enable a paid fallback. Hosting and model quotas apply,
 and free service availability is not guaranteed. AI failure must leave local review
