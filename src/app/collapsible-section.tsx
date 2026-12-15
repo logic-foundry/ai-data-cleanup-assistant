@@ -8,7 +8,7 @@ export default function CollapsibleSection({ title, summary, level = 4, children
   level?: 4 | 5;
   children: ReactNode;
 }) {
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(false);
   const id = useId();
   const Heading = level === 4 ? "h4" : "h5";
 
