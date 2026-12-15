@@ -2,8 +2,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Button from "./button";
 import CollapsibleSection from "./collapsible-section";
-import { extractCandidates, validateResult, type CandidateIndex, type Candidates, type SemanticResult } from "@/lib/semantic";
-export type SemanticReviewState = { candidates: Candidates; result: SemanticResult; accepted: number[] };
+import { extractCandidates, validateResult, type CandidateIndex, type SemanticResult } from "@/lib/semantic";
+import type { SemanticReviewState } from "@/lib/review-workflow";
 export default function SemanticReview({ headers, index, ready, pendingCapitalization, onChange }: { headers: readonly string[]; index: CandidateIndex; ready: boolean; pendingCapitalization: number; onChange: (state: SemanticReviewState) => void }) {
   const available = useMemo(() => extractCandidates(headers, index), [headers, index]);
   const [selected, setSelected] = useState<string[]>([]);

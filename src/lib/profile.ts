@@ -1,4 +1,4 @@
-import type { CsvData } from "./csv";
+import type { CsvData } from "./csv-data";
 
 export type DuplicateGroup = {
   rows: number[];
@@ -17,28 +17,26 @@ export type CsvProfile = {
 };
 
 /** Row numbers are one-based data rows, excluding the header and skipped empty lines. */
-export function profileCsv(data: CsvData, distinct?: Map<string, number[]>[]): CsvProfile {
+export function profileCsv(data: CsvData, distinct?: Map<string, number[]>[], collectColumn: (column: number) => boolean = () => true): CsvProfile {
   const rowGroups = new Map<string, number[]>();
   const columns = data.headers.map(() => new Map<string, Map<string, number[]>>());
   const missingRows: number[][] = data.headers.map(() => []);
 
-  data.rows.forEach((row, index) => {
+  for (let index = 0; index < data.rows.length; index++) {
+    const row = data.rows[index];
     const rowNumber = index + 1;
-    // Empty records do not provide evidence of duplicate identity.
-    if (row.some((value) => value.trim() !== "")) {
-      const key = JSON.stringify(row.map((value) => value.trim().toLowerCase()));
-      const matches = rowGroups.get(key);
-      if (matches) matches.push(rowNumber);
-      else rowGroups.set(key, [rowNumber]);
-    }
-
-    row.forEach((value, column) => {
+    const normalized = new Array<string>(row.length);
+    let nonempty = false;
+    for (let column = 0; column < row.length; column++) {
+      const value = row[column];
       const trimmed = value.trim();
+      const key = trimmed.toLowerCase();
+      normalized[column] = key;
       if (!trimmed) {
         missingRows[column].push(rowNumber);
-        return;
+        continue;
       }
-      const key = trimmed.toLowerCase();
+      nonempty = true;
       let variants = columns[column].get(key);
       if (!variants) {
         variants = new Map();
@@ -47,8 +45,15 @@ export function profileCsv(data: CsvData, distinct?: Map<string, number[]>[]): C
       const matches = variants.get(value);
       if (matches) matches.push(rowNumber);
       else variants.set(value, [rowNumber]);
-    });
-  });
+    }
+    // Empty records do not provide evidence of duplicate identity.
+    if (nonempty) {
+      const key = JSON.stringify(normalized);
+      const matches = rowGroups.get(key);
+      if (matches) matches.push(rowNumber);
+      else rowGroups.set(key, [rowNumber]);
+    }
+  }
 
   const duplicates: DuplicateGroup[] = [];
   for (const rows of rowGroups.values()) {
@@ -62,7 +67,7 @@ export function profileCsv(data: CsvData, distinct?: Map<string, number[]>[]): C
 
   const capitalization: CapitalizationGroup[] = [];
   columns.forEach((groups, column) => {
-    if (distinct) {
+    if (distinct && collectColumn(column)) {
       const values = new Map<string, number[]>();
       for (const variants of groups.values()) {
         for (const [value, rows] of variants) values.set(value, rows);
@@ -71,7 +76,14 @@ export function profileCsv(data: CsvData, distinct?: Map<string, number[]>[]): C
     }
     for (const variants of groups.values()) {
       // Whitespace alone is ignored, not offered as a capitalization edit.
-      if (new Set(Array.from(variants.keys(), (value) => value.trim())).size < 2) continue;
+      let first: string | undefined;
+      let different = false;
+      for (const value of variants.keys()) {
+        const trimmed = value.trim();
+        if (first === undefined) first = trimmed;
+        else if (trimmed !== first) { different = true; break; }
+      }
+      if (!different) continue;
       capitalization.push({
         column,
         variants: Array.from(variants, ([value, rows]) => ({ value, rows })),

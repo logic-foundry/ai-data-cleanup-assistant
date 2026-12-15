@@ -2,19 +2,20 @@
 
 import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import { parseCsv, validateCsvFile, type CsvData } from "@/lib/csv";
-import { profileCsv, type CsvProfile } from "@/lib/profile";
+import { profileCsv } from "@/lib/profile";
 import CsvIssues from "./csv-issues";
 import CsvExport from "./csv-export";
-import { suggestCapitalization, applyCapitalizationDecisions, type CapitalizationDecisions, type CapitalizationDecision } from "@/lib/capitalization";
+import { suggestCapitalization, applyCapitalizationDecisions, capitalizationReviewCounts, type CapitalizationDecisions, type CapitalizationDecision } from "@/lib/capitalization";
 
-import SemanticReview, { type SemanticReviewState } from "./semantic-review";
-import { semanticCorrections, type CandidateIndex } from "@/lib/semantic";
+import SemanticReview from "./semantic-review";
+import { analyzeCsv, localReview, countChangedCells, type CsvAnalysis, type SemanticReviewState } from "@/lib/review-workflow";
+import { semanticCorrections } from "@/lib/semantic";
 import { createDuplicateReview, decideDuplicate, duplicatePreviewRows } from "@/lib/duplicates";
 import type { DuplicateGroup } from "@/lib/profile";
 const PREVIEW_ROWS = 20;
 
 export default function CsvUpload() {
-  const [data, setData] = useState<(CsvData & { fileName: string; profile: CsvProfile; uploadId: number }) | null>(null);
+  const [data, setData] = useState<(CsvData & { fileName: string; analysis: CsvAnalysis; uploadId: number }) | null>(null);
   const uploadId = useRef(0);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -23,15 +24,13 @@ export default function CsvUpload() {
   const [revision, setRevision] = useState(0);
   const [duplicateGeneration, setDuplicateGeneration] = useState(0);
   const [duplicateState, setDuplicateState] = useState(() => ({ generation: 0, review: createDuplicateReview(0, []) }));
-  const suggestions = useMemo(() => data ? suggestCapitalization(data.profile.capitalization) : [], [data]);
-  const localWorking = useMemo(() => data ? applyCapitalizationDecisions(data, suggestions, decisions) : null, [data, suggestions, decisions]);
-  const localAnalysis = useMemo(() => {
-    if (!localWorking) return null;
-    const index: CandidateIndex = [];
-    return { profile: profileCsv(localWorking, index), index };
-  }, [localWorking]);
+  const suggestions = useMemo(() => data ? suggestCapitalization(data.analysis.profile.capitalization) : [], [data]);
+  const capitalizationCounts = useMemo(() => capitalizationReviewCounts(suggestions, decisions), [suggestions, decisions]);
+  const local = useMemo(() => data ? localReview(data, data.analysis, suggestions, decisions) : null, [data, suggestions, decisions]);
+  const localWorking = local?.data;
+  const localAnalysis = local?.analysis;
   const working = useMemo(() => {
-    if (!localWorking || !localAnalysis || !semantic) return localWorking;
+    if (!localWorking || !localAnalysis || !semantic?.accepted.length) return localWorking;
     const edits = semanticCorrections(semantic.candidates, semantic.result, localAnalysis.index, semantic.accepted);
     return applyCapitalizationDecisions(localWorking, edits.suggestions, edits.decisions);
   }, [localWorking, localAnalysis, semantic]);
@@ -51,14 +50,7 @@ export default function CsvUpload() {
     decideDuplicate(duplicateReview, indexedGroup, status);
     setExclusionRevision(previous => previous + 1);
   }
-  const changedCells = useMemo(() => {
-    if (!working || !data) return 0;
-    let count = 0;
-    working.rows.forEach((row, index) => row.forEach((value, column) => {
-      if (value !== data.rows[index][column]) count++;
-    }));
-    return count;
-  }, [working, data]);
+  const changedCells = useMemo(() => data && working ? countChangedCells(data, working) : 0, [data, working]);
 
   function decide(id: string, decision: CapitalizationDecision | null) {
     setDuplicateGeneration(previous => previous + 1);
@@ -86,7 +78,7 @@ export default function CsvUpload() {
       validateCsvFile(file);
       const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
       const parsed = parseCsv(text);
-      setData({ ...parsed, fileName: file.name, profile: profileCsv(parsed), uploadId: ++uploadId.current });
+      setData({ ...parsed, fileName: file.name, analysis: analyzeCsv(parsed), uploadId: ++uploadId.current });
       setDecisions({}); setSemantic(null);
       setDuplicateGeneration(previous => previous + 1);
     } catch (cause) {
@@ -171,10 +163,10 @@ export default function CsvUpload() {
               </tbody>
             </table>
           </div>
-          <CsvIssues key={data.uploadId} data={working} profile={workingProfile} suggestions={suggestions} decisions={decisions} onDecision={decide} duplicateReview={duplicateReview} onDuplicateDecision={decideDuplicateGroup}
-            semanticReview={localAnalysis && <SemanticReview key={`semantic-${data.uploadId}-${revision}`} headers={data.headers} index={localAnalysis.index} ready={!loading} pendingCapitalization={suggestions.filter(s => !decisions[s.id]).length} onChange={reviewSemantic} />}
+          <CsvIssues key={data.uploadId} data={working} profile={workingProfile} suggestions={suggestions} decisions={decisions} capitalizationCounts={capitalizationCounts} onDecision={decide} duplicateReview={duplicateReview} onDuplicateDecision={decideDuplicateGroup}
+            semanticReview={localAnalysis && <SemanticReview key={`semantic-${data.uploadId}-${revision}`} headers={data.headers} index={localAnalysis.index} ready={!loading} pendingCapitalization={capitalizationCounts.pending} onChange={reviewSemantic} />}
           />
-          <CsvExport key={`export-${data.uploadId}`} data={working} fileName={data.fileName} pending={suggestions.filter((suggestion) => !decisions[suggestion.id]).length} disabled={loading} excluded={duplicateReview.excluded} exclusionRevision={exclusionRevision} />
+          <CsvExport key={`export-${data.uploadId}`} data={working} fileName={data.fileName} pending={capitalizationCounts.pending} disabled={loading} excluded={duplicateReview.excluded} exclusionRevision={exclusionRevision} />
         </div>
       )}
     </section>

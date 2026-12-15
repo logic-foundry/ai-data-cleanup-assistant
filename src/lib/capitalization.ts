@@ -1,4 +1,4 @@
-import type { CsvData } from "./csv";
+import type { CsvData } from "./csv-data";
 import type { CapitalizationGroup } from "./profile";
 
 export type CapitalizationSuggestion = CapitalizationGroup & {
@@ -7,6 +7,12 @@ export type CapitalizationSuggestion = CapitalizationGroup & {
 };
 export type CapitalizationDecision = { status: "accepted"; target: string } | { status: "rejected" };
 export type CapitalizationDecisions = Record<string, CapitalizationDecision>;
+
+export function capitalizationReviewCounts(suggestions: CapitalizationSuggestion[], decisions: CapitalizationDecisions) {
+  const counts = { pending: 0, accepted: 0, rejected: 0 };
+  for (const suggestion of suggestions) counts[decisions[suggestion.id]?.status ?? "pending"]++;
+  return counts;
+}
 
 export function suggestCapitalization(groups: CapitalizationGroup[]): CapitalizationSuggestion[] {
   return groups.map((group) => {

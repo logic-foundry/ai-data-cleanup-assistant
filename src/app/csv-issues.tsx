@@ -56,11 +56,12 @@ function RowNumbers({ rows }: { rows: number[] }) {
   return <details onToggle={event => setExpanded(event.currentTarget.open)} className="mt-2 text-sm"><summary className="cursor-pointer">Affected data rows ({rows.length.toLocaleString()})</summary>{expanded && <p className="mt-2 break-words text-slate-600">{rows.join(", ")}</p>}</details>;
 }
 
-export default function CsvIssues({ data, profile, suggestions, decisions, onDecision, duplicateReview, onDuplicateDecision, semanticReview }: {
+export default function CsvIssues({ data, profile, suggestions, decisions, capitalizationCounts, onDecision, duplicateReview, onDuplicateDecision, semanticReview }: {
   data: CsvData;
   profile: CsvProfile;
   suggestions: CapitalizationSuggestion[];
   decisions: CapitalizationDecisions;
+  capitalizationCounts: { pending: number; accepted: number; rejected: number };
   onDecision: (id: string, decision: CapitalizationDecision | null) => void;
   duplicateReview: DuplicateReview;
   onDuplicateDecision: (group: DuplicateGroup, status?: "accepted" | "rejected") => void;
@@ -72,7 +73,7 @@ export default function CsvIssues({ data, profile, suggestions, decisions, onDec
       <p className="mt-2 text-sm leading-relaxed text-slate-600">
         Entire CSV analyzed for duplicate rows, missing values, and capitalization differences. Review the results below and choose which changes to apply. Your original data will be preserved.
       </p>
-      <p role="status" className="mt-2 text-sm">{suggestions.filter((item) => !decisions[item.id]).length} pending · {suggestions.filter((item) => decisions[item.id]?.status === "accepted").length} accepted · {suggestions.filter((item) => decisions[item.id]?.status === "rejected").length} rejected</p>
+      <p role="status" className="mt-2 text-sm">{capitalizationCounts.pending} pending · {capitalizationCounts.accepted} accepted · {capitalizationCounts.rejected} rejected</p>
       <p className="mt-2 text-sm text-slate-600">A row can appear in multiple checks. Case-sensitive values may intentionally use different capitalization; these are flags for review.</p>
       <CollapsibleSection title="Semantic review" level={5}>
       <IssueGroups title="Capitalization review" level={6} count={suggestions.length} render={(index) => {
