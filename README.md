@@ -11,7 +11,8 @@ CSV upload reads files locally, validates their structure, and previews the firs
 20 rows. Local checks detect missing values, potential duplicate rows, and capitalization
 inconsistencies across the full file. Capitalization suggestions can be reviewed,
 accepted, rejected, or reopened. The working data can be downloaded as a reviewed
-CSV. Demo data, other profiling checks, batch undo/redo history, and
+CSV. Optional semantic normalization proposes public categorical aliases for review.
+Demo data, other profiling checks, batch undo/redo history, and
 JSON audit export are not implemented yet.
 This is not the finished challenge submission.
 
@@ -39,7 +40,7 @@ runs those tests without type checking. `start` serves a production build.
 ## CSV upload
 
 Choose a `.csv` file using the file picker. The browser reads the file locally;
-no file content is sent to a server or external service. Refreshing the
+file content stays local except explicitly approved semantic candidate summaries. Refreshing the
 page clears the loaded data. A new valid file replaces the current file; a failed
 replacement leaves the previous file visible. Remove file clears the preview.
 
@@ -134,12 +135,34 @@ also use variant lengths without constructing edit objects. Tests cover page
 boundaries, rejected decisions, a million-row virtual preview and 50,000 applied
 corrections. These library tests do not increase the upload limits above.
 
+## Duplicate review
+
+Potential duplicates reuse whole-row groups, comparing all columns after trimming
+surrounding whitespace and lowercasing. Keep first row retains the first original
+data-row ID with its current values and excludes the other copies. Keep all rows
+rejects the suggestion. Review again restores the copies; no cells are combined.
+Entirely blank records and records with differing IDs retain the existing detection rules.
+
+Decisions mutate a small review-only exclusion Set from event handlers and trigger
+a render revision. They do not copy dataset rows, clone the accumulated Set, or
+rerun profiling. Acceptance/reversal is O(group size). Preview uses counts per
+256-row block to skip fully excluded blocks, allocating only its visible row IDs.
+Original row IDs stay stable. Group cards remain for review after acceptance.
+
+Local checks, capitalization and semantic counts describe the data before duplicate
+exclusions. Preview/export skip excluded rows. Value-changing capitalization or
+semantic edits create fresh duplicate groups and reset duplicate decisions;
+upload/removal also resets them, while failed uploads preserve them. Export traverses
+retained data once for serialization and collects row references, not copied cells.
+Output text is still built in memory. Tests cover 50,000 rows; the upload limit
+remains 5,000 until parser/size/responsiveness limits are reviewed separately.
+
 ## Export reviewed CSV
 
 Download reviewed CSV saves `<original-name>-reviewed.csv` locally, including all
 data rows and columns in their existing order, not just the preview. Only accepted
 edits affect the working values. Pending or rejected suggestions do not change
-values, duplicate records remain, and exporting does not change review decisions.
+values, only explicitly approved duplicate copies are excluded, and exporting does not change review decisions.
 Export remains available when suggestions are pending or no edits are accepted.
 
 - Output uses UTF-8 with a BOM, comma separators, CRLF record separators, and
@@ -161,17 +184,89 @@ Export remains available when suggestions are pending or no edits are accepted.
 1. Upload and validate a CSV locally.
 2. Detect potential duplicates, missing values, and capitalization inconsistencies.
 3. Review capitalization suggestions and accept, reject, or reopen them.
-4. Export the reviewed CSV with optional spreadsheet protection.
+4. Optionally review and transmit public/synthetic categorical candidates for semantic analysis.
+5. Accept or reject semantic mappings, then export with optional spreadsheet protection.
 
 ## Architecture and scope
 
 - `src/app/`: application UI, upload, local review, and browser download.
 - `src/lib/`: pure CSV parsing, profiling, capitalization edits, and export.
 - The original CSV remains unchanged; accepted capitalization edits produce the working view.
-- CSV processing runs entirely in the browser.
+- Deterministic CSV processing runs in the browser; optional Gemini calls run on the server.
 - No database, account system, or stored uploads are used.
 
 Existing `.env.local` files remain ignored by Git.
+
+## Optional semantic normalization
+
+The pipeline is deterministic profiling → deterministic review → indexed candidate
+extraction → Gemini analysis → human review → deterministic correction. Complete
+all capitalization decisions before analysis. Changing a local decision invalidates
+semantic results and edits. Failed requests preserve prior review; a successful
+new analysis replaces semantic decisions. Review again reverses an accepted mapping.
+
+`profileCsv` optionally exposes distinct-value Maps using existing row-array
+references. No extra dataset scan builds candidates, and no pairwise comparisons
+are performed. Candidate extraction inspects distinct values, prioritizing frequency
+in eligible categorical columns (company, organization, brand, country, category,
+status, manufacturer, unit, currency, language). There are at most four columns,
+20 values per column, and 100 distinct values per eligible column; omissions are
+outside the analysis. Numeric/contact-like values and capitalization-only mappings
+are excluded. These filters cannot prove data is public or nonsensitive: review
+the exact payload and explicitly attest eligibility and data suitability first.
+Never transmit personal, sensitive or confidential data.
+
+Only context, compact IDs, values and frequencies are sent. Row indexes and complete
+records stay local. Semantic equivalence remains a human judgment; structurally
+valid output is not proof of equivalence. Ambiguous aliases should produce no
+suggestion. Original data and capitalization decisions remain preserved.
+
+Zod 4 is the response schema source of truth, converted using `z.toJSONSchema()`
+for the official `@google/genai` SDK's native JSON output. `safeParse` plus local
+ownership, target, source, chain/cycle and conflict checks validate every result.
+Accepted rules adapt to the existing generator/copy-on-write correction executor;
+row counts use indexed lengths and correction covers the full dataset.
+
+The feature defaults off. See `.env.example`; configure the server key/model and
+explicitly enable `SEMANTIC_ENABLED` and `SEMANTIC_ELIGIBLE` only after verifying
+current [Google terms](https://ai.google.dev/gemini-api/terms),
+[supported regions](https://ai.google.dev/gemini-api/docs/available-regions),
+[pricing](https://ai.google.dev/gemini-api/docs/pricing) and project
+[quotas](https://ai.google.dev/gemini-api/docs/rate-limits). Keep billing disabled;
+a model name cannot guarantee free-tier entitlement. No paid fallback exists.
+Vercel requests require a geolocated country in `SEMANTIC_ALLOWED_COUNTRIES` and
+block EEA/Switzerland/UK free-tier use. Local development relies on operator/user
+eligibility attestation. No age verification or universal sensitive-data detection
+is claimed. The operator must keep the allowlist aligned with Google's terms.
+
+Input/output/candidate/RPM/TPM/RPD budgets are configurable. Input token reservation
+uses a conservative UTF-8 byte bound plus prompt/schema allowance, not a tokenizer.
+RPD uses a stricter rolling 24-hour window. Server cache holds up to 32 validated
+results for an hour; browser memory caches up to eight per review session (no local
+storage). Concurrent provider requests are rejected; repeated validated inputs use
+cache. One retry is allowed for HTTP 500/502/503/504, with a 500ms delay; SDK retries
+are disabled. Quota 429, malformed, blocked and incomplete responses are not retried.
+
+Budgets, cache and concurrency are **per server instance**, not distributed or
+persistent across restarts; other apps sharing a project also consume Google's
+quotas. Public production use needs shared quota enforcement/authentication before
+claiming global limits. Local profiling remains synchronous; there are no Web
+Workers. Profiling is O(rows × columns), indexed extraction has no quadratic value
+comparisons, and corrections stream edits without per-cell arrays. Memory retains
+additional Map entries pointing at existing row arrays. No contextual missing-value
+or rule-discovery feature is implemented.
+
+`npm run check` covers deterministic regressions, indexed extraction, schema and
+conflict rejection, ambiguous empty output, cache expiry, retries, quotas, concurrency
+and 5,000-row correction/export. Provider behavior is mocked in automated tests;
+this does not establish live model quality. No lint script/config exists in this repo.
+
+Local live verification with Gemini Flash-Lite identified IBM / International
+Business Machines and Microsoft Corp. / Microsoft Corporation in synthetic data.
+Browser testing covered rejection, reopening, acceptance, and CSV download:
+20 approved cells across 40 rows, including rows beyond the preview; original
+data and leading-zero IDs were preserved. Repeated identical analysis used the
+validated cache. This narrow smoke test does not prove equivalence for arbitrary aliases.
 
 ## Deployment plan
 

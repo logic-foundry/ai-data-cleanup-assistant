@@ -42,7 +42,7 @@ export default function Home() {
           Every change is your call.
         </h1>
         <p className="mt-6 max-w-2xl text-lg leading-relaxed text-slate-600">
-          A focused workspace for finding CSV issues and reviewing capitalization
+          A focused workspace for finding CSV issues and reviewing cleanup
           suggestions before anything changes.
         </p>
 

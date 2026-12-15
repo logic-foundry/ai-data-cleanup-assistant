@@ -7,6 +7,10 @@ import CsvIssues from "./csv-issues";
 import CsvExport from "./csv-export";
 import { suggestCapitalization, applyCapitalizationDecisions, type CapitalizationDecisions, type CapitalizationDecision } from "@/lib/capitalization";
 
+import SemanticReview, { type SemanticReviewState } from "./semantic-review";
+import { semanticCorrections, type CandidateIndex } from "@/lib/semantic";
+import { createDuplicateReview, decideDuplicate, duplicatePreviewRows } from "@/lib/duplicates";
+import type { DuplicateGroup } from "@/lib/profile";
 const PREVIEW_ROWS = 20;
 
 export default function CsvUpload() {
@@ -15,9 +19,28 @@ export default function CsvUpload() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [decisions, setDecisions] = useState<CapitalizationDecisions>({});
+  const [semantic, setSemantic] = useState<SemanticReviewState | null>(null);
+  const [revision, setRevision] = useState(0);
   const suggestions = useMemo(() => data ? suggestCapitalization(data.profile.capitalization) : [], [data]);
-  const working = useMemo(() => data ? applyCapitalizationDecisions(data, suggestions, decisions) : null, [data, suggestions, decisions]);
-  const workingProfile = useMemo(() => working ? profileCsv(working) : null, [working]);
+  const localWorking = useMemo(() => data ? applyCapitalizationDecisions(data, suggestions, decisions) : null, [data, suggestions, decisions]);
+  const localAnalysis = useMemo(() => {
+    if (!localWorking) return null;
+    const index: CandidateIndex = [];
+    return { profile: profileCsv(localWorking, index), index };
+  }, [localWorking]);
+  const working = useMemo(() => {
+    if (!localWorking || !localAnalysis || !semantic) return localWorking;
+    const edits = semanticCorrections(semantic.candidates, semantic.result, localAnalysis.index, semantic.accepted);
+    return applyCapitalizationDecisions(localWorking, edits.suggestions, edits.decisions);
+  }, [localWorking, localAnalysis, semantic]);
+  const workingProfile = useMemo(() => working === localWorking ? localAnalysis?.profile : working ? profileCsv(working) : null, [working, localWorking, localAnalysis]);
+  const duplicateReview = useMemo(() => createDuplicateReview(working?.rows.length ?? 0, workingProfile?.duplicates ?? []), [working, workingProfile]);
+  const [exclusionRevision, setExclusionRevision] = useState(0);
+  const previewRows = useMemo(() => duplicatePreviewRows(duplicateReview, PREVIEW_ROWS), [duplicateReview, exclusionRevision]);
+  function decideDuplicateGroup(group: DuplicateGroup, status?: "accepted" | "rejected") {
+    decideDuplicate(duplicateReview, group, status);
+    setExclusionRevision(previous => previous + 1);
+  }
   const changedCells = useMemo(() => {
     if (!working || !data) return 0;
     let count = 0;
@@ -28,6 +51,7 @@ export default function CsvUpload() {
   }, [working, data]);
 
   function decide(id: string, decision: CapitalizationDecision | null) {
+    setSemantic(null); setRevision(previous => previous + 1);
     setDecisions((previous) => {
       const next = { ...previous };
       if (decision) next[id] = decision;
@@ -47,7 +71,7 @@ export default function CsvUpload() {
       const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
       const parsed = parseCsv(text);
       setData({ ...parsed, fileName: file.name, profile: profileCsv(parsed), uploadId: ++uploadId.current });
-      setDecisions({});
+      setDecisions({}); setSemantic(null);
     } catch (cause) {
       setError(cause instanceof TypeError
         ? "Could not decode this CSV. Save it as UTF-8 and try again."
@@ -62,7 +86,7 @@ export default function CsvUpload() {
       <h2 id="upload-title" className="text-xl font-semibold">Upload a CSV</h2>
       <p id="upload-help" className="mt-2 text-sm leading-relaxed text-slate-600">
         Choose a comma-separated UTF-8 CSV with a unique header for each column.
-        Up to 2 MB, 5,000 data rows, and 100 columns. Your data stays in your browser.
+        Up to 2 MB, 5,000 data rows, and 100 columns. Your data stays in your browser unless you explicitly approve semantic analysis of selected values.
       </p>
       <p className="mt-6 text-sm font-medium">CSV file</p>
       <div className="mt-2 flex flex-wrap items-center gap-3 rounded-lg border border-slate-300 p-2 text-sm">
@@ -100,11 +124,11 @@ export default function CsvUpload() {
         <div className="mt-8">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h3 className="min-w-0 break-all font-semibold">{data.fileName}</h3>
-            <button type="button" disabled={loading} onClick={() => { setData(null); setDecisions({}); setError(""); }} className="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50 disabled:opacity-60">Remove file</button>
+            <button type="button" disabled={loading} onClick={() => { setData(null); setDecisions({}); setSemantic(null); setError(""); }} className="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50 disabled:opacity-60">Remove file</button>
           </div>
           <div role="region" aria-label="CSV data preview" tabIndex={0} className="mt-4 max-h-96 overflow-auto rounded-lg border border-slate-200">
             <table className="w-full border-collapse text-left text-sm">
-              <caption className="caption-top px-4 py-3 text-left text-slate-600">Working preview: first {Math.min(PREVIEW_ROWS, data.rows.length)} of {data.rows.length.toLocaleString()} data rows. {changedCells} approved cell {changedCells === 1 ? "edit" : "edits"} across the full file. Approved edits are highlighted in green; missing cells in amber.</caption>
+              <caption className="caption-top px-4 py-3 text-left text-slate-600">Working preview: first {previewRows.length} of {(data.rows.length - duplicateReview.excluded.size).toLocaleString()} retained data rows. {duplicateReview.excluded.size.toLocaleString()} duplicate copies excluded. Row numbers refer to the original upload. {changedCells} approved cell {changedCells === 1 ? "edit" : "edits"} before duplicate exclusions. Approved edits are highlighted in green; missing cells in amber.</caption>
               <thead className="bg-slate-50">
                 <tr>
                   <th scope="col" className="border-b border-slate-200 px-4 py-3">Row</th>
@@ -112,8 +136,10 @@ export default function CsvUpload() {
                 </tr>
               </thead>
               <tbody>
-                {working.rows.slice(0, PREVIEW_ROWS).map((row, rowIndex) => (
-                  <tr key={rowIndex} className="border-b border-slate-100 last:border-0">
+                {previewRows.map((rowNumber) => {
+                  const rowIndex = rowNumber - 1;
+                  const row = working.rows[rowIndex];
+                  return <tr key={rowNumber} className="border-b border-slate-100 last:border-0">
                     <th scope="row" className="px-4 py-3 font-normal text-slate-500">{rowIndex + 1}</th>
                     {row.map((value, columnIndex) => {
                       const isMissing = value.trim() === "";
@@ -123,13 +149,14 @@ export default function CsvUpload() {
                         {isChanged && <span className="sr-only"> (approved edit)</span>}
                       </td>;
                     })}
-                  </tr>
-                ))}
+                  </tr>;
+                })}
               </tbody>
             </table>
           </div>
-          <CsvIssues key={data.uploadId} data={working} profile={workingProfile} suggestions={suggestions} decisions={decisions} onDecision={decide} />
-          <CsvExport key={`export-${data.uploadId}`} data={working} fileName={data.fileName} pending={suggestions.filter((suggestion) => !decisions[suggestion.id]).length} disabled={loading} />
+          <CsvIssues key={data.uploadId} data={working} profile={workingProfile} suggestions={suggestions} decisions={decisions} onDecision={decide} duplicateReview={duplicateReview} onDuplicateDecision={decideDuplicateGroup} />
+          {localAnalysis && <SemanticReview key={`semantic-${data.uploadId}-${revision}`} headers={data.headers} index={localAnalysis.index} ready={!loading && suggestions.every(s => !!decisions[s.id])} onChange={setSemantic} />}
+          <CsvExport key={`export-${data.uploadId}`} data={working} fileName={data.fileName} pending={suggestions.filter((suggestion) => !decisions[suggestion.id]).length} disabled={loading} excluded={duplicateReview.excluded} exclusionRevision={exclusionRevision} />
         </div>
       )}
     </section>

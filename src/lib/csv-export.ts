@@ -15,8 +15,9 @@ function countFormulaCells(records: readonly (readonly string[])[]): number {
   return count;
 }
 
-export function prepareCsvExport(data: CsvData, sourceName: string, protectFormulae = true) {
-  const records = [data.headers, ...data.rows];
+export function prepareCsvExport(data: CsvData, sourceName: string, protectFormulae = true, excluded?: ReadonlySet<number>) {
+  const records: (readonly string[])[] = [data.headers];
+  data.rows.forEach((row, index) => { if (!excluded?.has(index + 1)) records.push(row); });
   const csv = Papa.unparse(records, {
     delimiter: ",",
     newline: "\r\n",

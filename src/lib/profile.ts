@@ -17,7 +17,7 @@ export type CsvProfile = {
 };
 
 /** Row numbers are one-based data rows, excluding the header and skipped empty lines. */
-export function profileCsv(data: CsvData): CsvProfile {
+export function profileCsv(data: CsvData, distinct?: Map<string, number[]>[]): CsvProfile {
   const rowGroups = new Map<string, number[]>();
   const columns = data.headers.map(() => new Map<string, Map<string, number[]>>());
   const missingRows: number[][] = data.headers.map(() => []);
@@ -62,6 +62,13 @@ export function profileCsv(data: CsvData): CsvProfile {
 
   const capitalization: CapitalizationGroup[] = [];
   columns.forEach((groups, column) => {
+    if (distinct) {
+      const values = new Map<string, number[]>();
+      for (const variants of groups.values()) {
+        for (const [value, rows] of variants) values.set(value, rows);
+      }
+      distinct[column] = values;
+    }
     for (const variants of groups.values()) {
       // Whitespace alone is ignored, not offered as a capitalization edit.
       if (new Set(Array.from(variants.keys(), (value) => value.trim())).size < 2) continue;
