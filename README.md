@@ -200,8 +200,10 @@ Existing `.env.local` files remain ignored by Git.
 ## Optional semantic normalization
 
 The pipeline is deterministic profiling → deterministic review → indexed candidate
-extraction → Gemini analysis → human review → deterministic correction. Complete
-all capitalization decisions before analysis. Changing a local decision invalidates
+extraction → Gemini analysis → human review → deterministic correction. Semantic
+review contains Capitalization review and AI Assisted Semantic Normalization.
+Completing capitalization review first is strongly recommended, but AI remains
+available with pending suggestions or no capitalization issues. Changing a local decision invalidates
 semantic results and edits. Failed requests preserve prior review; a successful
 new analysis replaces semantic decisions. Review again reverses an accepted mapping.
 

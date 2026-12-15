@@ -2,15 +2,16 @@
 
 import { useId, useState, type ReactNode } from "react";
 
-export default function CollapsibleSection({ title, summary, level = 4, children }: {
+export default function CollapsibleSection({ title, summary, level = 4, defaultExpanded = false, children }: {
   title: string;
   summary?: string;
-  level?: 4 | 5;
+  level?: 4 | 5 | 6;
+  defaultExpanded?: boolean;
   children: ReactNode;
 }) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(defaultExpanded);
   const id = useId();
-  const Heading = level === 4 ? "h4" : "h5";
+  const Heading = level === 4 ? "h4" : level === 5 ? "h5" : "h6";
 
   return (
     <section aria-labelledby={`${id}-title`} className="mt-6 overflow-hidden rounded-xl border border-slate-200 bg-white">

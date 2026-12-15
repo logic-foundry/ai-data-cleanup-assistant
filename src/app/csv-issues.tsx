@@ -11,7 +11,7 @@ import CollapsibleSection from "./collapsible-section";
 
 const PAGE_SIZE = 10;
 
-function IssueGroups({ title, count, description, render }: { title: string; count: number; description?: ReactNode; render: (index: number) => ReactNode }) {
+function IssueGroups({ title, count, description, render, level = 5 }: { title: string; count: number; description?: ReactNode; render: (index: number) => ReactNode; level?: 5 | 6 }) {
   const [requestedPage, setPage] = useState(0);
   const page = Math.min(requestedPage, Math.max(0, Math.ceil(count / PAGE_SIZE) - 1));
   const start = page * PAGE_SIZE;
@@ -31,7 +31,7 @@ function IssueGroups({ title, count, description, render }: { title: string; cou
     window.scrollBy({ top: paginationRef.current.getBoundingClientRect().top - previousTop, behavior: "instant" });
   }, [page]);
   return (
-    <CollapsibleSection title={title} level={5} summary={`${count.toLocaleString()} ${count === 1 ? "group" : "groups"}`}>
+    <CollapsibleSection title={title} level={level} summary={`${count.toLocaleString()} ${count === 1 ? "group" : "groups"}`}>
       {description}
       {count === 0 ? <p className="mt-2 text-sm text-slate-600">None detected by this check.</p> : (
         <>
@@ -56,7 +56,7 @@ function RowNumbers({ rows }: { rows: number[] }) {
   return <details onToggle={event => setExpanded(event.currentTarget.open)} className="mt-2 text-sm"><summary className="cursor-pointer">Affected data rows ({rows.length.toLocaleString()})</summary>{expanded && <p className="mt-2 break-words text-slate-600">{rows.join(", ")}</p>}</details>;
 }
 
-export default function CsvIssues({ data, profile, suggestions, decisions, onDecision, duplicateReview, onDuplicateDecision }: {
+export default function CsvIssues({ data, profile, suggestions, decisions, onDecision, duplicateReview, onDuplicateDecision, semanticReview }: {
   data: CsvData;
   profile: CsvProfile;
   suggestions: CapitalizationSuggestion[];
@@ -64,21 +64,23 @@ export default function CsvIssues({ data, profile, suggestions, decisions, onDec
   onDecision: (id: string, decision: CapitalizationDecision | null) => void;
   duplicateReview: DuplicateReview;
   onDuplicateDecision: (group: DuplicateGroup, status?: "accepted" | "rejected") => void;
+  semanticReview: ReactNode;
 }) {
   const missingCellCount = profile.missing.reduce((count, group) => count + group.rows.length, 0);
   return (
-    <CollapsibleSection title="Local checks">
+    <CollapsibleSection title="Local checks" defaultExpanded>
       <p className="mt-2 text-sm leading-relaxed text-slate-600">
-        Checks your entire CSV for duplicate rows, missing values, and capitalization differences. Review the results below—only changes you accept are applied, and your original data is preserved.
+        Entire CSV analyzed for duplicate rows, missing values, and capitalization differences. Review the results below and choose which changes to apply. Your original data will be preserved.
       </p>
-      <p className="mt-2 text-sm font-medium text-indigo-800">Accepted edits update a working copy. Download it as a new CSV; your original file stays unchanged.</p>
-      <p className="mt-2 text-sm text-slate-600">Checks and cell-edit counts include rows before duplicate exclusions. Preview and download skip approved duplicate copies. Changing capitalization or semantic edits resets duplicate review because matching rows may change.</p>
       <p role="status" className="mt-2 text-sm">{suggestions.filter((item) => !decisions[item.id]).length} pending · {suggestions.filter((item) => decisions[item.id]?.status === "accepted").length} accepted · {suggestions.filter((item) => decisions[item.id]?.status === "rejected").length} rejected</p>
       <p className="mt-2 text-sm text-slate-600">A row can appear in multiple checks. Case-sensitive values may intentionally use different capitalization; these are flags for review.</p>
-      <IssueGroups title="Capitalization review" count={suggestions.length} render={(index) => {
+      <CollapsibleSection title="Semantic review" level={5}>
+      <IssueGroups title="Capitalization review" level={6} count={suggestions.length} render={(index) => {
         const suggestion = suggestions[index];
         return <CapitalizationReview suggestion={suggestion} columnName={data.headers[suggestion.column]} decision={decisions[suggestion.id]} onDecision={(decision) => onDecision(suggestion.id, decision)} />;
       }} />
+      {semanticReview}
+      </CollapsibleSection>
       <IssueGroups title="Potential duplicates" count={profile.duplicates.length} description={<p className="text-sm text-slate-600">Checks for duplicate rows by comparing every column, ignoring capitalization and surrounding spaces in each cell. Rows are flagged only when all columns match; a repeated value in one column alone is not enough.</p>} render={(index) => {
         const group = profile.duplicates[index];
         const decision = duplicateReview.decisions.get(group.rows[0]);

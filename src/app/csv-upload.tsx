@@ -171,8 +171,9 @@ export default function CsvUpload() {
               </tbody>
             </table>
           </div>
-          <CsvIssues key={data.uploadId} data={working} profile={workingProfile} suggestions={suggestions} decisions={decisions} onDecision={decide} duplicateReview={duplicateReview} onDuplicateDecision={decideDuplicateGroup} />
-          {localAnalysis && <SemanticReview key={`semantic-${data.uploadId}-${revision}`} headers={data.headers} index={localAnalysis.index} ready={!loading && suggestions.every(s => !!decisions[s.id])} onChange={reviewSemantic} />}
+          <CsvIssues key={data.uploadId} data={working} profile={workingProfile} suggestions={suggestions} decisions={decisions} onDecision={decide} duplicateReview={duplicateReview} onDuplicateDecision={decideDuplicateGroup}
+            semanticReview={localAnalysis && <SemanticReview key={`semantic-${data.uploadId}-${revision}`} headers={data.headers} index={localAnalysis.index} ready={!loading} pendingCapitalization={suggestions.filter(s => !decisions[s.id]).length} onChange={reviewSemantic} />}
+          />
           <CsvExport key={`export-${data.uploadId}`} data={working} fileName={data.fileName} pending={suggestions.filter((suggestion) => !decisions[suggestion.id]).length} disabled={loading} excluded={duplicateReview.excluded} exclusionRevision={exclusionRevision} />
         </div>
       )}

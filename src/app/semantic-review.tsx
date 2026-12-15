@@ -4,7 +4,7 @@ import Button from "./button";
 import CollapsibleSection from "./collapsible-section";
 import { extractCandidates, validateResult, type CandidateIndex, type Candidates, type SemanticResult } from "@/lib/semantic";
 export type SemanticReviewState = { candidates: Candidates; result: SemanticResult; accepted: number[] };
-export default function SemanticReview({ headers, index, ready, onChange }: { headers: readonly string[]; index: CandidateIndex; ready: boolean; onChange: (state: SemanticReviewState) => void }) {
+export default function SemanticReview({ headers, index, ready, pendingCapitalization, onChange }: { headers: readonly string[]; index: CandidateIndex; ready: boolean; pendingCapitalization: number; onChange: (state: SemanticReviewState) => void }) {
   const available = useMemo(() => extractCandidates(headers, index), [headers, index]);
   const [selected, setSelected] = useState<string[]>([]);
   const [consent, setConsent] = useState(false);
@@ -49,12 +49,13 @@ export default function SemanticReview({ headers, index, ready, onChange }: { he
     const updated = { ...review, accepted: review.result.suggestions.flatMap((_, i) => next[i] === "accepted" ? [i] : []) };
     setReview(updated); onChange(updated);
   }
-  return <CollapsibleSection title="Optional semantic normalization">
+  return <CollapsibleSection title="AI Assisted Semantic Normalization" level={6}>
     <p className="mt-2 text-sm">Use AI to find different labels that mean the same thing, beyond capitalization differences. For example, “IBM” and “International Business Machines” could both use “IBM”. AI gives a short explanation for each suggestion; you accept or reject it.</p>
-    <p className="mt-2 text-sm">First, accept or reject the capitalization suggestions above. This lets AI analyze your corrected values and avoids repeating work. Changing a local decision later clears your semantic suggestions and edits.</p>
+    {pendingCapitalization > 0 && <p role="status" className="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Strongly recommended: review the {pendingCapitalization} pending capitalization {pendingCapitalization === 1 ? "suggestion" : "suggestions"} first so AI analyzes corrected values and avoids repeating work. You can still run AI analysis now.</p>}
+    <p className="mt-2 text-sm">AI analysis is optional and available even when there are no capitalization issues. Changing a capitalization decision later clears your AI suggestions and edits.</p>
     <p className="mt-2 text-sm">Only the selected values, counts, column context and compact IDs you approve are sent to Gemini. Your complete CSV and row numbers stay local.</p>
     <p className="mt-2 text-sm">Use public or synthetic data only. Never send personal, sensitive or confidential values. Filters cannot guarantee privacy. Free-tier inputs may improve Google products.</p>
-    {!ready && <p role="status">Accept or reject all capitalization suggestions above to enable AI analysis.</p>}
+    {!ready && <p role="status">Finish loading the CSV to enable AI analysis.</p>}
     <fieldset disabled={!ready || loading} className="mt-3 space-x-4"><legend>Select columns (up to four eligible categorical columns shown)</legend>{available.columns.map(c => <label key={c.columnId}><input type="checkbox" checked={selected.includes(c.columnId)} onChange={event => { const checked = event.target.checked; setSelected(previous => checked ? [...previous, c.columnId] : previous.filter(id => id !== c.columnId)); setConsent(false); }} /> {c.context} ({c.values.length} values)</label>)}</fieldset>
     {!available.columns.length && <p>No eligible categorical candidates. Supported contexts include company, organization, brand, country, category and status. High-cardinality, numeric and contact-like values are excluded.</p>}
     <details className="mt-3"><summary>Review exact values to transmit</summary><pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all text-sm">{JSON.stringify(candidates, null, 2)}</pre></details>
