@@ -1,10 +1,10 @@
 import Papa from "papaparse";
+import type { CsvData } from "./csv-data";
+export type { CsvData } from "./csv-data";
 
 export const MAX_FILE_BYTES = 2 * 1024 * 1024;
 export const MAX_ROWS = 5_000;
 export const MAX_COLUMNS = 100;
-
-export type CsvData = { headers: string[]; rows: string[][] };
 
 export function validateCsvFile(file: { name: string; size: number }) {
   if (!file.name.toLowerCase().endsWith(".csv")) {

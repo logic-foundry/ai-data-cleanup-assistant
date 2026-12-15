@@ -1,17 +1,72 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent } from "react";
+import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import { parseCsv, validateCsvFile, type CsvData } from "@/lib/csv";
-import { profileCsv, type CsvProfile } from "@/lib/profile";
+import { profileCsv } from "@/lib/profile";
 import CsvIssues from "./csv-issues";
+import CsvExport from "./csv-export";
+import { suggestCapitalization, applyCapitalizationDecisions, capitalizationReviewCounts, type CapitalizationDecisions, type CapitalizationDecision } from "@/lib/capitalization";
 
+import SemanticReview from "./semantic-review";
+import { analyzeCsv, localReview, countChangedCells, type CsvAnalysis, type SemanticReviewState } from "@/lib/review-workflow";
+import { semanticCorrections } from "@/lib/semantic";
+import { createDuplicateReview, decideDuplicate, duplicatePreviewRows } from "@/lib/duplicates";
+import type { DuplicateGroup } from "@/lib/profile";
 const PREVIEW_ROWS = 20;
 
 export default function CsvUpload() {
-  const [data, setData] = useState<(CsvData & { fileName: string; profile: CsvProfile; uploadId: number }) | null>(null);
+  const [data, setData] = useState<(CsvData & { fileName: string; analysis: CsvAnalysis; uploadId: number }) | null>(null);
   const uploadId = useRef(0);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [decisions, setDecisions] = useState<CapitalizationDecisions>({});
+  const [semantic, setSemantic] = useState<SemanticReviewState | null>(null);
+  const [revision, setRevision] = useState(0);
+  const [duplicateGeneration, setDuplicateGeneration] = useState(0);
+  const [duplicateState, setDuplicateState] = useState(() => ({ generation: 0, review: createDuplicateReview(0, []) }));
+  const suggestions = useMemo(() => data ? suggestCapitalization(data.analysis.profile.capitalization) : [], [data]);
+  const capitalizationCounts = useMemo(() => capitalizationReviewCounts(suggestions, decisions), [suggestions, decisions]);
+  const local = useMemo(() => data ? localReview(data, data.analysis, suggestions, decisions) : null, [data, suggestions, decisions]);
+  const localWorking = local?.data;
+  const localAnalysis = local?.analysis;
+  const working = useMemo(() => {
+    if (!localWorking || !localAnalysis || !semantic?.accepted.length) return localWorking;
+    const edits = semanticCorrections(semantic.candidates, semantic.result, localAnalysis.index, semantic.accepted);
+    return applyCapitalizationDecisions(localWorking, edits.suggestions, edits.decisions);
+  }, [localWorking, localAnalysis, semantic]);
+  const workingProfile = useMemo(() => working === localWorking ? localAnalysis?.profile : working ? profileCsv(working) : null, [working, localWorking, localAnalysis]);
+  // Decisions are state, not a memo cache. Pagination/recomputed derived objects
+  // must not replace them. Only explicit upload/cell-edit actions advance this generation.
+  let duplicateReview = duplicateState.review;
+  if (duplicateState.generation !== duplicateGeneration) {
+    duplicateReview = createDuplicateReview(working?.rows.length ?? 0, workingProfile?.duplicates ?? []);
+    setDuplicateState({ generation: duplicateGeneration, review: duplicateReview });
+  }
+  const [exclusionRevision, setExclusionRevision] = useState(0);
+  const previewRows = useMemo(() => duplicatePreviewRows(duplicateReview, PREVIEW_ROWS), [duplicateReview, exclusionRevision]);
+  function decideDuplicateGroup(group: DuplicateGroup, status?: "accepted" | "rejected") {
+    const indexedGroup = duplicateReview.groups.get(group.rows[0]);
+    if (!indexedGroup) throw new Error("This duplicate group is no longer available.");
+    decideDuplicate(duplicateReview, indexedGroup, status);
+    setExclusionRevision(previous => previous + 1);
+  }
+  const changedCells = useMemo(() => data && working ? countChangedCells(data, working) : 0, [data, working]);
+
+  function decide(id: string, decision: CapitalizationDecision | null) {
+    setDuplicateGeneration(previous => previous + 1);
+    setSemantic(null); setRevision(previous => previous + 1);
+    setDecisions((previous) => {
+      const next = { ...previous };
+      if (decision) next[id] = decision;
+      else delete next[id];
+      return next;
+    });
+  }
+
+  function reviewSemantic(next: SemanticReviewState) {
+    setSemantic(next);
+    setDuplicateGeneration(previous => previous + 1);
+  }
 
   async function upload(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -23,7 +78,9 @@ export default function CsvUpload() {
       validateCsvFile(file);
       const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
       const parsed = parseCsv(text);
-      setData({ ...parsed, fileName: file.name, profile: profileCsv(parsed), uploadId: ++uploadId.current });
+      setData({ ...parsed, fileName: file.name, analysis: analyzeCsv(parsed), uploadId: ++uploadId.current });
+      setDecisions({}); setSemantic(null);
+      setDuplicateGeneration(previous => previous + 1);
     } catch (cause) {
       setError(cause instanceof TypeError
         ? "Could not decode this CSV. Save it as UTF-8 and try again."
@@ -38,7 +95,7 @@ export default function CsvUpload() {
       <h2 id="upload-title" className="text-xl font-semibold">Upload a CSV</h2>
       <p id="upload-help" className="mt-2 text-sm leading-relaxed text-slate-600">
         Choose a comma-separated UTF-8 CSV with a unique header for each column.
-        Up to 2 MB, 5,000 data rows, and 100 columns. Your file stays in this browser.
+        Up to 2 MB, 5,000 data rows, and 100 columns. Your data stays in your browser unless you explicitly approve semantic analysis of selected values.
       </p>
       <p className="mt-6 text-sm font-medium">CSV file</p>
       <div className="mt-2 flex flex-wrap items-center gap-3 rounded-lg border border-slate-300 p-2 text-sm">
@@ -58,24 +115,29 @@ export default function CsvUpload() {
         >
           {loading ? "Reading CSV…" : data ? "Change CSV" : "Choose CSV"}
         </label>
-        <span id="selected-file" className="min-w-0 break-all text-slate-700">
-          {data ? `File loaded: ${data.fileName}` : "No CSV loaded"}
+        <span id="selected-file" className="inline-flex min-w-0 items-center gap-2 text-slate-700">
+          {data ? <>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="size-5 shrink-0 text-emerald-600">
+              <circle cx="12" cy="12" r="9" />
+              <path d="m8 12 3 3 5-6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            File loaded
+          </> : "No CSV loaded"}
         </span>
       </div>
       <p id="upload-status" role="status" className="mt-3 text-sm text-slate-600">
-        {loading ? "Reading your CSV…" : data ? `Loaded ${data.fileName}: ${data.rows.length.toLocaleString()} data rows, ${data.headers.length} columns.` : "Select a file to preview its contents. Values are kept as text."}
+        {loading ? "Reading your CSV…" : data ? `${data.rows.length.toLocaleString()} data rows, ${data.headers.length} columns.` : "Select a file to preview its contents. Values are kept as text."}
       </p>
       {error && <p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}{data && " Your previously loaded CSV is still shown below."}</p>}
-      {data && (
+      {data && working && workingProfile && (
         <div className="mt-8">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h3 className="min-w-0 break-all font-semibold">{data.fileName}</h3>
-            <button type="button" disabled={loading} onClick={() => { setData(null); setError(""); }} className="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50 disabled:opacity-60">Remove file</button>
+            <button type="button" disabled={loading} onClick={() => { setData(null); setDecisions({}); setSemantic(null); setDuplicateGeneration(previous => previous + 1); setError(""); }} className="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50 disabled:opacity-60">Remove file</button>
           </div>
-          <CsvIssues key={data.uploadId} data={data} profile={data.profile} />
           <div role="region" aria-label="CSV data preview" tabIndex={0} className="mt-4 max-h-96 overflow-auto rounded-lg border border-slate-200">
             <table className="w-full border-collapse text-left text-sm">
-              <caption className="caption-top px-4 py-3 text-left text-slate-600">Preview: first {Math.min(PREVIEW_ROWS, data.rows.length)} of {data.rows.length.toLocaleString()} data rows. No changes applied.</caption>
+              <caption className="caption-top px-4 py-3 text-left text-slate-600">Working preview: first {previewRows.length} of {(data.rows.length - duplicateReview.excluded.size).toLocaleString()} retained data rows. {duplicateReview.excluded.size.toLocaleString()} duplicate copies excluded. Row numbers refer to the original upload. {changedCells} approved cell {changedCells === 1 ? "edit" : "edits"} before duplicate exclusions. Approved edits are highlighted in green; missing cells in amber.</caption>
               <thead className="bg-slate-50">
                 <tr>
                   <th scope="col" className="border-b border-slate-200 px-4 py-3">Row</th>
@@ -83,15 +145,28 @@ export default function CsvUpload() {
                 </tr>
               </thead>
               <tbody>
-                {data.rows.slice(0, PREVIEW_ROWS).map((row, rowIndex) => (
-                  <tr key={rowIndex} className="border-b border-slate-100 last:border-0">
+                {previewRows.map((rowNumber) => {
+                  const rowIndex = rowNumber - 1;
+                  const row = working.rows[rowIndex];
+                  return <tr key={rowNumber} className="border-b border-slate-100 last:border-0">
                     <th scope="row" className="px-4 py-3 font-normal text-slate-500">{rowIndex + 1}</th>
-                    {row.map((value, columnIndex) => <td key={columnIndex} className="max-w-80 px-4 py-3 align-top break-words whitespace-pre-wrap">{value === "" ? <span className="text-slate-400 italic">Empty</span> : value}</td>)}
-                  </tr>
-                ))}
+                    {row.map((value, columnIndex) => {
+                      const isMissing = value.trim() === "";
+                      const isChanged = value !== data.rows[rowIndex][columnIndex];
+                      return <td key={columnIndex} title={isChanged ? `Original value: ${data.rows[rowIndex][columnIndex]}` : undefined} className={`max-w-80 px-4 py-3 align-top break-words whitespace-pre-wrap ${isMissing ? "bg-amber-50" : isChanged ? "bg-emerald-50" : ""}`}>
+                        {isMissing ? <span className="italic text-amber-900">{value === "" ? "Empty" : "Whitespace only"}<span className="sr-only"> (missing value)</span></span> : value}
+                        {isChanged && <span className="sr-only"> (approved edit)</span>}
+                      </td>;
+                    })}
+                  </tr>;
+                })}
               </tbody>
             </table>
           </div>
+          <CsvIssues key={data.uploadId} data={working} profile={workingProfile} suggestions={suggestions} decisions={decisions} capitalizationCounts={capitalizationCounts} onDecision={decide} duplicateReview={duplicateReview} onDuplicateDecision={decideDuplicateGroup}
+            semanticReview={localAnalysis && <SemanticReview key={`semantic-${data.uploadId}-${revision}`} headers={data.headers} index={localAnalysis.index} ready={!loading} pendingCapitalization={capitalizationCounts.pending} onChange={reviewSemantic} />}
+          />
+          <CsvExport key={`export-${data.uploadId}`} data={working} fileName={data.fileName} pending={capitalizationCounts.pending} disabled={loading} excluded={duplicateReview.excluded} exclusionRevision={exclusionRevision} />
         </div>
       )}
     </section>
