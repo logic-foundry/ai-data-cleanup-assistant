@@ -21,6 +21,8 @@ export default function CsvUpload() {
   const [decisions, setDecisions] = useState<CapitalizationDecisions>({});
   const [semantic, setSemantic] = useState<SemanticReviewState | null>(null);
   const [revision, setRevision] = useState(0);
+  const [duplicateGeneration, setDuplicateGeneration] = useState(0);
+  const [duplicateState, setDuplicateState] = useState(() => ({ generation: 0, review: createDuplicateReview(0, []) }));
   const suggestions = useMemo(() => data ? suggestCapitalization(data.profile.capitalization) : [], [data]);
   const localWorking = useMemo(() => data ? applyCapitalizationDecisions(data, suggestions, decisions) : null, [data, suggestions, decisions]);
   const localAnalysis = useMemo(() => {
@@ -34,11 +36,19 @@ export default function CsvUpload() {
     return applyCapitalizationDecisions(localWorking, edits.suggestions, edits.decisions);
   }, [localWorking, localAnalysis, semantic]);
   const workingProfile = useMemo(() => working === localWorking ? localAnalysis?.profile : working ? profileCsv(working) : null, [working, localWorking, localAnalysis]);
-  const duplicateReview = useMemo(() => createDuplicateReview(working?.rows.length ?? 0, workingProfile?.duplicates ?? []), [working, workingProfile]);
+  // Decisions are state, not a memo cache. Pagination/recomputed derived objects
+  // must not replace them. Only explicit upload/cell-edit actions advance this generation.
+  let duplicateReview = duplicateState.review;
+  if (duplicateState.generation !== duplicateGeneration) {
+    duplicateReview = createDuplicateReview(working?.rows.length ?? 0, workingProfile?.duplicates ?? []);
+    setDuplicateState({ generation: duplicateGeneration, review: duplicateReview });
+  }
   const [exclusionRevision, setExclusionRevision] = useState(0);
   const previewRows = useMemo(() => duplicatePreviewRows(duplicateReview, PREVIEW_ROWS), [duplicateReview, exclusionRevision]);
   function decideDuplicateGroup(group: DuplicateGroup, status?: "accepted" | "rejected") {
-    decideDuplicate(duplicateReview, group, status);
+    const indexedGroup = duplicateReview.groups.get(group.rows[0]);
+    if (!indexedGroup) throw new Error("This duplicate group is no longer available.");
+    decideDuplicate(duplicateReview, indexedGroup, status);
     setExclusionRevision(previous => previous + 1);
   }
   const changedCells = useMemo(() => {
@@ -51,6 +61,7 @@ export default function CsvUpload() {
   }, [working, data]);
 
   function decide(id: string, decision: CapitalizationDecision | null) {
+    setDuplicateGeneration(previous => previous + 1);
     setSemantic(null); setRevision(previous => previous + 1);
     setDecisions((previous) => {
       const next = { ...previous };
@@ -58,6 +69,11 @@ export default function CsvUpload() {
       else delete next[id];
       return next;
     });
+  }
+
+  function reviewSemantic(next: SemanticReviewState) {
+    setSemantic(next);
+    setDuplicateGeneration(previous => previous + 1);
   }
 
   async function upload(event: ChangeEvent<HTMLInputElement>) {
@@ -72,6 +88,7 @@ export default function CsvUpload() {
       const parsed = parseCsv(text);
       setData({ ...parsed, fileName: file.name, profile: profileCsv(parsed), uploadId: ++uploadId.current });
       setDecisions({}); setSemantic(null);
+      setDuplicateGeneration(previous => previous + 1);
     } catch (cause) {
       setError(cause instanceof TypeError
         ? "Could not decode this CSV. Save it as UTF-8 and try again."
@@ -124,7 +141,7 @@ export default function CsvUpload() {
         <div className="mt-8">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h3 className="min-w-0 break-all font-semibold">{data.fileName}</h3>
-            <button type="button" disabled={loading} onClick={() => { setData(null); setDecisions({}); setSemantic(null); setError(""); }} className="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50 disabled:opacity-60">Remove file</button>
+            <button type="button" disabled={loading} onClick={() => { setData(null); setDecisions({}); setSemantic(null); setDuplicateGeneration(previous => previous + 1); setError(""); }} className="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50 disabled:opacity-60">Remove file</button>
           </div>
           <div role="region" aria-label="CSV data preview" tabIndex={0} className="mt-4 max-h-96 overflow-auto rounded-lg border border-slate-200">
             <table className="w-full border-collapse text-left text-sm">
@@ -155,7 +172,7 @@ export default function CsvUpload() {
             </table>
           </div>
           <CsvIssues key={data.uploadId} data={working} profile={workingProfile} suggestions={suggestions} decisions={decisions} onDecision={decide} duplicateReview={duplicateReview} onDuplicateDecision={decideDuplicateGroup} />
-          {localAnalysis && <SemanticReview key={`semantic-${data.uploadId}-${revision}`} headers={data.headers} index={localAnalysis.index} ready={!loading && suggestions.every(s => !!decisions[s.id])} onChange={setSemantic} />}
+          {localAnalysis && <SemanticReview key={`semantic-${data.uploadId}-${revision}`} headers={data.headers} index={localAnalysis.index} ready={!loading && suggestions.every(s => !!decisions[s.id])} onChange={reviewSemantic} />}
           <CsvExport key={`export-${data.uploadId}`} data={working} fileName={data.fileName} pending={suggestions.filter((suggestion) => !decisions[suggestion.id]).length} disabled={loading} excluded={duplicateReview.excluded} exclusionRevision={exclusionRevision} />
         </div>
       )}

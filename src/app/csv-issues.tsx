@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { CsvData } from "@/lib/csv";
 import type { CsvProfile, DuplicateGroup } from "@/lib/profile";
 import type { DuplicateReview } from "@/lib/duplicates";
@@ -15,6 +15,21 @@ function IssueGroups({ title, count, description, render }: { title: string; cou
   const [requestedPage, setPage] = useState(0);
   const page = Math.min(requestedPage, Math.max(0, Math.ceil(count / PAGE_SIZE) - 1));
   const start = page * PAGE_SIZE;
+  const paginationRef = useRef<HTMLDivElement>(null);
+  const paginationTop = useRef<number | null>(null);
+
+  function navigate(nextPage: number) {
+    paginationTop.current = paginationRef.current?.getBoundingClientRect().top ?? null;
+    setPage(nextPage);
+  }
+
+  useLayoutEffect(() => {
+    const previousTop = paginationTop.current;
+    paginationTop.current = null;
+    if (previousTop === null || !paginationRef.current) return;
+    // Compensate for changed list height before paint, keeping navigation in view.
+    window.scrollBy({ top: paginationRef.current.getBoundingClientRect().top - previousTop, behavior: "instant" });
+  }, [page]);
   return (
     <CollapsibleSection title={title} level={5} summary={`${count.toLocaleString()} ${count === 1 ? "group" : "groups"}`}>
       {description}
@@ -25,10 +40,10 @@ function IssueGroups({ title, count, description, render }: { title: string; cou
               <li key={start + offset} className="rounded-lg border border-slate-200 bg-white p-4">{render(start + offset)}</li>
             ))}
           </ul>
-          <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+          <div ref={paginationRef} className="mt-3 flex flex-wrap items-center gap-3 text-sm">
             <span>Groups {start + 1}–{Math.min(start + PAGE_SIZE, count)} of {count.toLocaleString()}</span>
-            <button type="button" aria-label={`Previous ${title.toLowerCase()} groups`} disabled={page === 0} onClick={() => setPage(page - 1)} className="rounded-md border border-slate-300 px-3 py-2 disabled:opacity-40">Previous</button>
-            <button type="button" aria-label={`Next ${title.toLowerCase()} groups`} disabled={start + PAGE_SIZE >= count} onClick={() => setPage(page + 1)} className="rounded-md border border-slate-300 px-3 py-2 disabled:opacity-40">Next</button>
+            <button type="button" aria-label={`Previous ${title.toLowerCase()} groups`} disabled={page === 0} onClick={() => navigate(page - 1)} className="rounded-md border border-slate-300 px-3 py-2 disabled:opacity-40">Previous</button>
+            <button type="button" aria-label={`Next ${title.toLowerCase()} groups`} disabled={start + PAGE_SIZE >= count} onClick={() => navigate(page + 1)} className="rounded-md border border-slate-300 px-3 py-2 disabled:opacity-40">Next</button>
           </div>
         </>
       )}
