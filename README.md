@@ -1,6 +1,5 @@
 # CSV Cleanup Assistant
 
-A human-reviewed CSV cleanup tool for Project 4 of the One Day Build Challenge.
 The application uses deterministic local checks and capitalization suggestions,
 while keeping the user in control of every applied change.
 
