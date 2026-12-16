@@ -49,7 +49,7 @@ export default function SemanticReview({ headers, index, ready, pendingCapitaliz
     const updated = { ...review, accepted: review.result.suggestions.flatMap((_, i) => next[i] === "accepted" ? [i] : []) };
     setReview(updated); onChange(updated);
   }
-  return <CollapsibleSection title="AI Assisted Semantic Normalization" level={6}>
+  return <CollapsibleSection title="AI Assisted Semantic Normalization" level={5}>
     <p className="mt-2 text-sm">Use AI to find different labels that mean the same thing, beyond capitalization differences. For example, “IBM” and “International Business Machines” could both use “IBM”. AI gives a short explanation for each suggestion; you accept or reject it.</p>
     {pendingCapitalization > 0 && <p role="status" className="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Strongly recommended: review the {pendingCapitalization} pending capitalization {pendingCapitalization === 1 ? "suggestion" : "suggestions"} first so AI analyzes corrected values and avoids repeating work. You can still run AI analysis now.</p>}
     <p className="mt-2 text-sm">AI analysis is optional and available even when there are no capitalization issues. Changing a capitalization decision later clears your AI suggestions and edits.</p>
@@ -68,7 +68,7 @@ export default function SemanticReview({ headers, index, ready, pendingCapitaliz
       const column = review.candidates.columns.find(c => c.columnId === r.columnId)!;
       const target = column.values.find(v => v.id === r.targetId)!;
       const sources = column.values.filter(v => r.variantIds.includes(v.id));
-      return <li key={i} className="rounded border p-3"><p>{column.context}: {sources.map(v => v.value).join(", ")} → {target.value}</p><p>{r.reason}</p><p>{sources.reduce((n, v) => n + v.count, 0)} cells across the full file. Semantic equivalence requires your judgment.</p>
+      return <li key={i} className="rounded border p-3"><p>{column.context}: {sources.map(v => v.value).join(", ")} → <strong className="font-bold">{target.value}</strong></p><p>{r.reason}</p><p>{sources.reduce((n, v) => n + v.count, 0)} cells across the full file. Semantic equivalence requires your judgment.</p>
         <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
           {decisions[i] ? <>
             <span className="font-semibold">{decisions[i] === "accepted" ? "Accepted — changes applied" : "Rejected — no changes applied"}</span>
