@@ -5,6 +5,7 @@ import { parseCsv, validateCsvFile, type CsvData } from "@/lib/csv";
 import { profileCsv } from "@/lib/profile";
 import CsvIssues from "./csv-issues";
 import CsvExport from "./csv-export";
+import Button from "./button";
 import { suggestCapitalization, applyCapitalizationDecisions, capitalizationReviewCounts, type CapitalizationDecisions, type CapitalizationDecision } from "@/lib/capitalization";
 
 import SemanticReview from "./semantic-review";
@@ -43,11 +44,24 @@ export default function CsvUpload() {
     setDuplicateState({ generation: duplicateGeneration, review: duplicateReview });
   }
   const [exclusionRevision, setExclusionRevision] = useState(0);
-  const previewRows = useMemo(() => duplicatePreviewRows(duplicateReview, PREVIEW_ROWS), [duplicateReview, exclusionRevision]);
+  const [requestedPreviewPage, setPreviewPage] = useState(0);
+  const retainedRows = duplicateReview.rowCount - duplicateReview.excluded.size;
+  const previewPageCount = Math.max(1, Math.ceil(retainedRows / PREVIEW_ROWS));
+  const previewPage = Math.min(requestedPreviewPage, previewPageCount - 1);
+  const previewStart = previewPage * PREVIEW_ROWS;
+  const previewRows = useMemo(() => duplicatePreviewRows(duplicateReview, PREVIEW_ROWS, previewStart), [duplicateReview, exclusionRevision, previewStart]);
+  const previewRegion = useRef<HTMLDivElement>(null);
+
+  function navigatePreview(page: number) {
+    setPreviewPage(page);
+    previewRegion.current?.scrollTo({ top: 0, behavior: "instant" });
+  }
   function decideDuplicateGroup(group: DuplicateGroup, status?: "accepted" | "rejected") {
     const indexedGroup = duplicateReview.groups.get(group.rows[0]);
     if (!indexedGroup) throw new Error("This duplicate group is no longer available.");
     decideDuplicate(duplicateReview, indexedGroup, status);
+    const lastPage = Math.max(0, Math.ceil((duplicateReview.rowCount - duplicateReview.excluded.size) / PREVIEW_ROWS) - 1);
+    setPreviewPage(previous => Math.min(previous, lastPage));
     setExclusionRevision(previous => previous + 1);
   }
   const changedCells = useMemo(() => data && working ? countChangedCells(data, working) : 0, [data, working]);
@@ -79,6 +93,7 @@ export default function CsvUpload() {
       const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
       const parsed = parseCsv(text);
       setData({ ...parsed, fileName: file.name, analysis: analyzeCsv(parsed), uploadId: ++uploadId.current });
+      setPreviewPage(0);
       setDecisions({}); setSemantic(null);
       setDuplicateGeneration(previous => previous + 1);
     } catch (cause) {
@@ -135,9 +150,9 @@ export default function CsvUpload() {
             <h3 className="min-w-0 break-all font-semibold">{data.fileName}</h3>
             <button type="button" disabled={loading} onClick={() => { setData(null); setDecisions({}); setSemantic(null); setDuplicateGeneration(previous => previous + 1); setError(""); }} className="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50 disabled:opacity-60">Remove file</button>
           </div>
-          <div role="region" aria-label="CSV data preview" tabIndex={0} className="mt-4 max-h-96 overflow-auto rounded-lg border border-slate-200">
+          <div ref={previewRegion} id="csv-preview" role="region" aria-label="CSV data preview" tabIndex={0} className="mt-4 max-h-96 overflow-auto rounded-lg border border-slate-200">
             <table className="w-full border-collapse text-left text-sm">
-              <caption className="caption-top px-4 py-3 text-left text-slate-600">Working preview: first {previewRows.length} of {(data.rows.length - duplicateReview.excluded.size).toLocaleString()} retained data rows. {duplicateReview.excluded.size.toLocaleString()} duplicate copies excluded. Row numbers refer to the original upload. {changedCells} approved cell {changedCells === 1 ? "edit" : "edits"} before duplicate exclusions. Approved edits are highlighted in green; missing cells in amber.</caption>
+              <caption className="caption-top px-4 py-3 text-left text-slate-600">Working preview: {retainedRows === 0 ? "no retained data rows" : `rows ${previewStart + 1}–${previewStart + previewRows.length} of ${retainedRows.toLocaleString()} retained data rows`}. {duplicateReview.excluded.size.toLocaleString()} duplicate copies excluded. Row numbers refer to the original upload. {changedCells} approved cell {changedCells === 1 ? "edit" : "edits"} before duplicate exclusions. Approved edits are highlighted in green; missing cells in amber.</caption>
               <thead className="bg-slate-50">
                 <tr>
                   <th scope="col" className="border-b border-slate-200 px-4 py-3">Row</th>
@@ -163,6 +178,11 @@ export default function CsvUpload() {
               </tbody>
             </table>
           </div>
+          <nav aria-label="CSV preview pagination" className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+            <span role="status">Page {previewPage + 1} of {previewPageCount}</span>
+            <Button variant="secondary" aria-controls="csv-preview" disabled={previewPage === 0} onClick={() => navigatePreview(previewPage - 1)}>Previous rows</Button>
+            <Button variant="secondary" aria-controls="csv-preview" disabled={previewPage + 1 >= previewPageCount} onClick={() => navigatePreview(previewPage + 1)}>Next rows</Button>
+          </nav>
           <CsvIssues key={data.uploadId} data={working} profile={workingProfile} suggestions={suggestions} decisions={decisions} capitalizationCounts={capitalizationCounts} onDecision={decide} duplicateReview={duplicateReview} onDuplicateDecision={decideDuplicateGroup}
             semanticReview={localAnalysis && <SemanticReview key={`semantic-${data.uploadId}-${revision}`} headers={data.headers} index={localAnalysis.index} ready={!loading} pendingCapitalization={capitalizationCounts.pending} onChange={reviewSemantic} />}
           />

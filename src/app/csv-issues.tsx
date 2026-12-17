@@ -75,13 +75,11 @@ export default function CsvIssues({ data, profile, suggestions, decisions, capit
       </p>
       <p role="status" className="mt-2 text-sm">{capitalizationCounts.pending} pending · {capitalizationCounts.accepted} accepted · {capitalizationCounts.rejected} rejected</p>
       <p className="mt-2 text-sm text-slate-600">A row can appear in multiple checks. Case-sensitive values may intentionally use different capitalization; these are flags for review.</p>
-      <CollapsibleSection title="Semantic review" level={5}>
-      <IssueGroups title="Capitalization review" level={6} count={suggestions.length} render={(index) => {
+      <IssueGroups title="Capitalization review" count={suggestions.length} render={(index) => {
         const suggestion = suggestions[index];
         return <CapitalizationReview suggestion={suggestion} columnName={data.headers[suggestion.column]} decision={decisions[suggestion.id]} onDecision={(decision) => onDecision(suggestion.id, decision)} />;
       }} />
       {semanticReview}
-      </CollapsibleSection>
       <IssueGroups title="Potential duplicates" count={profile.duplicates.length} description={<p className="text-sm text-slate-600">Checks for duplicate rows by comparing every column, ignoring capitalization and surrounding spaces in each cell. Rows are flagged only when all columns match; a repeated value in one column alone is not enough.</p>} render={(index) => {
         const group = profile.duplicates[index];
         const decision = duplicateReview.decisions.get(group.rows[0]);

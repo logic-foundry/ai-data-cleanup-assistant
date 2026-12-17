@@ -32,14 +32,20 @@ export function decideDuplicate(review: DuplicateReview, group: DuplicateGroup, 
 }
 
 /** Skip entirely excluded blocks, allocating only the preview's row IDs. */
-export function duplicatePreviewRows(review: DuplicateReview, limit: number): number[] {
+export function duplicatePreviewRows(review: DuplicateReview, limit: number, offset = 0): number[] {
   if (!Number.isSafeInteger(limit) || limit < 0) throw new RangeError("Invalid preview size.");
+  if (!Number.isSafeInteger(offset) || offset < 0) throw new RangeError("Invalid preview offset.");
   const rows: number[] = [];
   for (let block = 0; block < review.visiblePerBlock.length && rows.length < limit; block++) {
-    if (review.visiblePerBlock[block] === 0) continue;
+    if (offset >= review.visiblePerBlock[block]) {
+      offset -= review.visiblePerBlock[block];
+      continue;
+    }
     const end = Math.min(review.rowCount, (block + 1) * BLOCK_SIZE);
     for (let row = block * BLOCK_SIZE + 1; row <= end && rows.length < limit; row++) {
-      if (!review.excluded.has(row)) rows.push(row);
+      if (review.excluded.has(row)) continue;
+      if (offset > 0) offset--;
+      else rows.push(row);
     }
   }
   return rows;

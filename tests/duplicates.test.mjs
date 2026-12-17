@@ -5,6 +5,33 @@ import {profileCsv} from '../src/lib/profile.ts';
 import {createDuplicateReview,decideDuplicate,duplicatePreviewRows} from '../src/lib/duplicates.ts';
 import {prepareCsvExport} from '../src/lib/csv-export.ts';
 const original={headers:['id','name'],rows:[['001','Tom'],['001',' tom '],['002','Ann'],['002','ANN'],['003','Other'],['','']]};
+test('preview pages cover every retained row, including a partial final page',()=>{
+  const review=createDuplicateReview(43,[]);
+  assert.deepEqual(duplicatePreviewRows(review,20,0),Array.from({length:20},(_,i)=>i+1));
+  assert.deepEqual(duplicatePreviewRows(review,20,20),Array.from({length:20},(_,i)=>i+21));
+  assert.deepEqual(duplicatePreviewRows(review,20,40),[41,42,43]);
+  assert.deepEqual(duplicatePreviewRows(review,20,43),[]);
+  assert.deepEqual(duplicatePreviewRows(review,0,20),[]);
+  for(const offset of [-1,0.5,NaN,Infinity,Number.MAX_SAFE_INTEGER+1]) assert.throws(()=>duplicatePreviewRows(review,20,offset),RangeError);
+});
+
+test('preview offsets count retained rows across blocks and duplicate undo',()=>{
+  const group={rows:Array.from({length:513},(_,i)=>i+1),match:'exact'};
+  const review=createDuplicateReview(550,[group]);
+  decideDuplicate(review,group,'accepted');
+  assert.deepEqual(duplicatePreviewRows(review,3,1),[514,515,516]);
+  assert.deepEqual(duplicatePreviewRows(review,20,20),Array.from({length:18},(_,i)=>i+533));
+  decideDuplicate(review,group);
+  assert.deepEqual(duplicatePreviewRows(review,3,510),[511,512,513]);
+});
+
+test('late preview pages skip whole blocks instead of checking preceding rows',()=>{
+  const review=createDuplicateReview(50000,[]);
+  let checks=0;
+  review.excluded.has=()=>{checks++;return false;};
+  assert.deepEqual(duplicatePreviewRows(review,20,49980),Array.from({length:20},(_,i)=>i+49981));
+  assert.ok(checks<=256);
+});
 function setup(data=original){const profile=profileCsv(data);return {profile,review:createDuplicateReview(data.rows.length,profile.duplicates)};}
 test('keeps first current row including whitespace/case; excludes only copies across all columns',()=>{
   const snapshot=structuredClone(original); const {profile,review}=setup();
